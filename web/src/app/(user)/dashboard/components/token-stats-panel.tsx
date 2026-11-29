@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { DatePicker, Segmented, Skeleton } from "antd";
-import dayjs, { type Dayjs } from "dayjs";
+import type { Dayjs } from "dayjs";
 
 import { consoleText } from "@/lib/console-locale";
 import { fetchTokenUsage, type TokenUsage, type TokenUsageRange } from "@/services/api/token-usage";
@@ -57,7 +57,12 @@ export function TokenStatsPanel({ compact = false, creditsSpent }: { compact?: b
 
     const selector = (
         <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="small" value={range} onChange={(value) => setRange(value as TokenUsageRange)} options={RANGE_OPTIONS} />
+            <Segmented
+                size="small"
+                value={range}
+                onChange={(value) => setRange(value as TokenUsageRange)}
+                options={compact ? RANGE_OPTIONS.filter((option) => option.value !== "custom") : RANGE_OPTIONS}
+            />
             {range === "custom" ? (
                 <DatePicker.RangePicker
                     size="small"
