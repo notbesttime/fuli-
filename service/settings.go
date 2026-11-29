@@ -353,6 +353,10 @@ func normalizePublicSettingWithChannels(setting model.PublicSetting, channels []
 			cost.Tags = []string{}
 		}
 		cost.Desc = strings.TrimSpace(cost.Desc)
+		cost.ReleaseDate = strings.TrimSpace(cost.ReleaseDate)
+		if cost.Order < 0 {
+			cost.Order = 0
+		}
 		if len([]rune(cost.Desc)) > 600 {
 			cost.Desc = string([]rune(cost.Desc)[:600])
 		}

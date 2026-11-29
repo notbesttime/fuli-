@@ -302,6 +302,8 @@ export type AdminModelCost = {
     vendor?: string;
     tags?: string[];
     desc?: string;
+    releaseDate?: string;
+    order?: number;
 };
 
 export type AdminModelGroup = {

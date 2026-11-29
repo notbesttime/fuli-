@@ -15,7 +15,7 @@ const billingModeOptions = [
     { label: "按次", value: "request" },
 ];
 
-type CostFormValues = { model: string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[] };
+type CostFormValues = { model: string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number };
 
 export default function AdminModelsPage() {
     const { costs, groups, creditRate, currency, modelOptions, channelModels, availableModels, defaults, isLoading, isSaving, unitsFor, saveCosts, savePricing, saveDefaults, saveAvailableModels } = useAdminModels();
@@ -45,6 +45,12 @@ export default function AdminModelsPage() {
             credits: Number(cost?.credits) || 0,
             vendor: cost?.vendor || "",
             tags: cost?.tags || [],
+            desc: cost?.desc || "",
+            releaseDate: cost?.releaseDate || "",
+            order: Number(cost?.order) || 0,
+            inputPrice: Number(cost?.inputPrice) || 0,
+            outputPrice: Number(cost?.outputPrice) || 0,
+            cachePrice: Number(cost?.cachePrice) || 0,
         });
         setCostEditing({ index });
     };
@@ -60,6 +66,12 @@ export default function AdminModelsPage() {
             credits: price > 0 ? unitsFor(price) : Math.max(0, Number(values.credits) || 0),
             vendor: (values.vendor || "").trim(),
             tags: values.tags || [],
+            desc: (values.desc || "").trim(),
+            releaseDate: (values.releaseDate || "").trim(),
+            order: Math.max(0, Math.floor(Number(values.order) || 0)),
+            inputPrice: Math.max(0, Number(values.inputPrice) || 0),
+            outputPrice: Math.max(0, Number(values.outputPrice) || 0),
+            cachePrice: Math.max(0, Number(values.cachePrice) || 0),
         };
         const list = costEditing?.index === null || costEditing?.index === undefined ? [...costs, next] : costs.map((item, index) => (index === costEditing.index ? next : item));
         await saveCosts(list);
@@ -70,6 +82,14 @@ export default function AdminModelsPage() {
         const removeSet = new Set(indices);
         await saveCosts(costs.filter((_, index) => !removeSet.has(index)));
         setSelectedCostKeys([]);
+    };
+
+    const moveCost = async (index: number, direction: -1 | 1) => {
+        const target = index + direction;
+        if (target < 0 || target >= costs.length) return;
+        const list = [...costs];
+        [list[index], list[target]] = [list[target], list[index]];
+        await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
     };
 
     const openGroupEditor = (index: number | null) => {
@@ -110,6 +130,19 @@ export default function AdminModelsPage() {
             },
         },
         { title: "厂商", dataIndex: "vendor", width: 110, render: (_, item) => item.vendor || "-" },
+        { title: "发布时间", dataIndex: "releaseDate", width: 110, render: (_, item) => item.releaseDate || <Typography.Text type="secondary">-</Typography.Text> },
+        { title: "简介", dataIndex: "desc", width: 220, ellipsis: true, render: (_, item) => item.desc || <Typography.Text type="secondary">-</Typography.Text> },
+        {
+            title: "排序",
+            key: "order",
+            width: 96,
+            render: (_, __item, index) => (
+                <Space size={0}>
+                    <Button type="text" size="small" disabled={index === 0} onClick={() => void moveCost(index, -1)}>↑</Button>
+                    <Button type="text" size="small" disabled={index === costs.length - 1} onClick={() => void moveCost(index, 1)}>↓</Button>
+                </Space>
+            ),
+        },
         {
             title: "标签",
             dataIndex: "tags",
@@ -375,6 +408,36 @@ export default function AdminModelsPage() {
                         <Col span={12}>
                             <Form.Item name="tags" label="标签">
                                 <Select mode="tags" tokenSeparators={[",", " "]} placeholder="可选，如 图像、旗舰" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="releaseDate" label="发布时间">
+                                <Input placeholder="如 2025-09-23" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="order" label="排序（越小越靠前）">
+                                <InputNumber min={0} step={1} style={{ width: "100%" }} placeholder="0 = 按发布时间" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="inputPrice" label="输入价（元/百万）">
+                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="outputPrice" label="输出价（元/百万）">
+                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="cachePrice" label="缓存价（元/百万）">
+                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                            </Form.Item>
+                        </Col>
+                        <Col span={24}>
+                            <Form.Item name="desc" label="简介">
+                                <Input.TextArea rows={3} placeholder="模型简介，会显示在模型广场卡片与详情" />
                             </Form.Item>
                         </Col>
                     </Row>

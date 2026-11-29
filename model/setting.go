@@ -109,6 +109,10 @@ type ModelCost struct {
 	Tags        []string `json:"tags,omitempty"`
 	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。
 	Desc string `json:"desc,omitempty"`
+	// ReleaseDate 发布时间（YYYY-MM-DD），模型广场默认按它从新到旧排序。
+	ReleaseDate string `json:"releaseDate,omitempty"`
+	// Order 手动排序值，越小越靠前；为 0 时按发布时间排序。
+	Order int `json:"order,omitempty"`
 }
 
 // ModelGroup 模型分组，ratio 为该分组的价格倍率。

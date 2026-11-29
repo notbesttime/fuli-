@@ -28,6 +28,8 @@ export type MarketModel = {
     inputPrice?: number;
     outputPrice?: number;
     cachePrice?: number;
+    releaseDate?: string;
+    order?: number;
 };
 
 export type MarketListing = { model: MarketModel; group: MarketGroupPrice };
@@ -128,6 +130,8 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 inputPrice: Number(base?.inputPrice) || 0,
                 outputPrice: Number(base?.outputPrice) || 0,
                 cachePrice: Number(base?.cachePrice) || 0,
+                releaseDate: base?.releaseDate || "",
+                order: Number(base?.order) || 0,
                 resolutions,
                 prices: groups.map((group) => {
                     const bound = modelChannels.filter((channel) => (channel.groups?.length ? channel.groups : ["default"]).includes(group.id));
@@ -145,7 +149,15 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 }),
             };
         })
-        .sort((a, b) => a.model.localeCompare(b.model));
+        .sort((a, b) => {
+            const orderA = a.order && a.order > 0 ? a.order : Number.MAX_SAFE_INTEGER;
+            const orderB = b.order && b.order > 0 ? b.order : Number.MAX_SAFE_INTEGER;
+            if (orderA !== orderB) return orderA - orderB;
+            const dateA = a.releaseDate || "";
+            const dateB = b.releaseDate || "";
+            if (dateA !== dateB) return dateB.localeCompare(dateA);
+            return a.model.localeCompare(b.model);
+        });
 }
 
 // 模型能力/限制标签：图生图需参考图、是否支持 4K、分辨率上限。
