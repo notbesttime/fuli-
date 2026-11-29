@@ -227,6 +227,18 @@ export default function MarketPage() {
         </>
     );
 
+    const modelBrand = (entry: MarketListing) => {
+        const vendor = marketPlatform(entry.model);
+        if (vendor && !/硅基流动|siliconflow/i.test(vendor)) return vendor;
+        const name = entry.model.model;
+        if (/deepseek/i.test(name)) return "DeepSeek";
+        if (/qwen|通义/i.test(name)) return "Qwen";
+        if (/glm|zai-org|zhipu/i.test(name)) return "GLM";
+        if (/ling|inclusionai/i.test(name)) return "Ling";
+        if (/seed|bytedance/i.test(name)) return "Seed";
+        return vendor;
+    };
+
     const modelStatus = (entry: MarketListing) => {
         const metric = metrics.models[entry.model.model];
         const channels = entry.group.channels || [];
@@ -239,53 +251,66 @@ export default function MarketPage() {
     };
 
     const renderCard = (entry: MarketListing) => (
-        <div key={entry.group.id + ":" + entry.model.model} onClick={() => setDetail(entry)} title="点击查看详情" className="group cursor-pointer overflow-hidden rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] transition hover:-translate-y-0.5 hover:shadow-lg">
-            <div className="border-b border-[var(--ant-color-border-secondary)] bg-gradient-to-br from-[var(--ant-color-primary-bg)] to-transparent px-4 py-3">
-                <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 break-all font-mono text-[13px] font-semibold leading-5">{entry.model.model}</div>
-                    <span className="shrink-0"><SmallTag><VendorIcon vendor={marketPlatform(entry.model)} /></SmallTag></span>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <SmallTag>{marketEndpointLabels[entry.model.kind]}</SmallTag>
-                    {marketConstraintTags(entry.model).map((tag) => (
-                        <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
-                    ))}
-                    {entry.model.tags.filter((tag) => !["text", "image"].includes(tag)).slice(0, 3).map((tag) => (
-                        <SmallTag key={tag} className="!text-[var(--ant-color-primary)]">{tag}</SmallTag>
-                    ))}
+        <div key={entry.group.id + ":" + entry.model.model} onClick={() => setDetail(entry)} className="group flex cursor-pointer flex-col gap-3 rounded-2xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4 transition hover:border-[var(--ant-color-primary-border)] hover:shadow-sm">
+            <div className="flex items-start gap-2">
+                <VendorIcon vendor={modelBrand(entry)} size={20} />
+                <div className="min-w-0 flex-1">
+                    <div className="break-all font-mono text-[13px] font-semibold leading-5">{entry.model.model}</div>
+                    <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{modelBrand(entry)}</div>
                 </div>
             </div>
-            <div className="space-y-3 px-4 py-3">
-                {entry.model.desc ? <p className="m-0 line-clamp-2 text-xs leading-5 text-[var(--ant-color-text-secondary)]">{entry.model.desc}</p> : null}
-                <div className="flex items-end justify-between gap-2">
-                    <div>
-                        <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{marketBillingModeLabels[entry.model.billingMode]} · 本组价</div>
-                        <div className="text-lg font-semibold leading-7 text-[var(--ant-color-primary)]">
-                            ¥{formatMarketPrice(entry.group.price)}<span className="ml-1 text-[11px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span>
+            <div className="flex flex-wrap items-center gap-1">
+                <SmallTag><VendorIcon vendor={modelBrand(entry)} />{modelBrand(entry)}</SmallTag>
+                <SmallTag>{marketEndpointLabels[entry.model.kind]}</SmallTag>
+                {marketConstraintTags(entry.model).map((tag) => (
+                    <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
+                ))}
+                {entry.model.tags.filter((tag) => !["text", "image"].includes(tag)).slice(0, 2).map((tag) => (
+                    <SmallTag key={tag} className="!text-[var(--ant-color-primary)]">{tag}</SmallTag>
+                ))}
+            </div>
+            <p className="m-0 line-clamp-2 min-h-[32px] text-xs leading-4 text-[var(--ant-color-text-tertiary)]">{entry.model.desc || "暂无描述。"}</p>
+            <div className="text-[12px] font-medium text-[var(--ant-color-primary)]">{billingLabel(entry.model.billingMode)}</div>
+            {entry.model.billingMode === "token" ? (
+                <div className="grid grid-cols-3 gap-2">
+                    {[{ label: "输入", value: entry.model.inputPrice }, { label: "输出", value: entry.model.outputPrice }, { label: "缓存", value: entry.model.cachePrice }].map((item) => (
+                        <div key={item.label}>
+                            <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{item.label}</div>
+                            <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(item.value || 0)}</div>
+                            <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">/ 1M</div>
                         </div>
-                    </div>
-                    <div className="text-right text-[11px] leading-5 text-[var(--ant-color-text-tertiary)]">
-                        {entry.model.billingMode === "token" ? <>输入 ¥{formatMarketPrice(entry.model.inputPrice || 0)}<br />输出 ¥{formatMarketPrice(entry.model.outputPrice || 0)}</> : <>基础价 ¥{formatMarketPrice(entry.model.basePrice)}</>}
-                    </div>
+                    ))}
                 </div>
-                <div className="grid grid-cols-4 gap-2 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2.5 text-center">
-                    <div>
-                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">分组</div>
-                        <div className="truncate text-[11px] font-medium" title={entry.group.name}>{entry.group.name}</div>
-                    </div>
-                    <div>
-                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">状态</div>
-                        <div className={"text-[11px] font-semibold " + statusClass(modelStatus(entry).successRate)}>{formatStatus(modelStatus(entry).successRate)}</div>
-                    </div>
-                    <div>
-                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">延迟</div>
-                        <div className="text-[11px] font-medium">{formatLatency(modelStatus(entry).latency)}</div>
-                    </div>
-                    <div>
-                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">吞吐</div>
-                        <div className="text-[11px] font-medium">{formatThroughput(modelStatus(entry).throughput)}</div>
-                    </div>
+            ) : (
+                <div>
+                    <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">单价</div>
+                    <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(entry.group.price)} <span className="text-[10px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span></div>
                 </div>
+            )}
+            <div className="space-y-1 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[var(--ant-color-text-tertiary)]" title={entry.group.name}>{entry.group.name}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--ant-color-text-secondary)]">×{formatRatio(entry.group.ratio)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--ant-color-text-tertiary)]">分组</span>
+                    <span className="truncate text-[var(--ant-color-text-secondary)]" title={groups.map((group) => group.name).join("、")}>{groups.map((group) => group.name).join("、")}{groups.length > 2 ? " +" + (groups.length - 2) : ""}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--ant-color-text-tertiary)]">端点</span>
+                    <span className="truncate text-[var(--ant-color-text-secondary)]">{marketEndpointLabels[entry.model.kind]}{entry.model.tags.filter((tag) => !["text", "image"].includes(tag)).slice(0, 2).map((tag) => " · " + tag).join("")}</span>
+                </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--ant-color-border-secondary)] pt-2">
+                <div className="flex items-center gap-3 text-[11px]">
+                    <span className="text-[var(--ant-color-text-tertiary)]">状态</span>
+                    <span className={"font-semibold " + statusClass(modelStatus(entry).successRate)}>{formatStatus(modelStatus(entry).successRate)}</span>
+                    <span className="text-[var(--ant-color-text-tertiary)]">延迟</span>
+                    <span className="font-medium">{formatLatency(modelStatus(entry).latency)}</span>
+                    <span className="text-[var(--ant-color-text-tertiary)]">吞吐</span>
+                    <span className="font-medium">{formatThroughput(modelStatus(entry).throughput)}</span>
+                </div>
+                <span className="shrink-0 text-[11px] text-[var(--ant-color-primary)]">详情 ›</span>
             </div>
         </div>
     );
@@ -486,4 +511,11 @@ function formatLatency(ms?: number) {
 function formatThroughput(tps?: number) {
     if (tps === undefined || !Number.isFinite(tps) || tps <= 0) return "—";
     return tps.toFixed(1) + " tok/s";
+}
+
+function billingLabel(mode: MarketBillingMode) {
+    if (mode === "token") return "按量计费";
+    if (mode === "second") return "按秒计费";
+    if (mode === "request") return "按次计费";
+    return "按张计费";
 }

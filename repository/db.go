@@ -100,6 +100,7 @@ func DB() (*gorm.DB, error) {
 			&model.EmailCode{},
 			&model.ChannelHealth{},
 			&model.APIKey{},
+			&model.ModelMetricEvent{},
 		)
 	})
 	return db, dbErr

@@ -1,12 +1,16 @@
 package service
 
 import (
+	"log"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/tigerowo/infinite-canvas/model"
+	"github.com/tigerowo/infinite-canvas/repository"
 )
 
-// ModelMetricSample 模型级运行指标（进程内滚动统计，用于模型广场展示）。
+// ModelMetricSample 模型级运行指标（用于模型广场展示）。
 type ModelMetricSample struct {
 	Model         string  `json:"model"`
 	Calls         int64   `json:"calls"`
@@ -14,75 +18,61 @@ type ModelMetricSample struct {
 	SuccessRate   float64 `json:"successRate"`
 	AvgLatencyMs  float64 `json:"avgLatencyMs"`
 	AvgThroughput float64 `json:"avgThroughput"`
-	LastUsedAt    string  `json:"lastUsedAt"`
 	Idle          bool    `json:"idle"`
 }
 
-type modelMetricState struct {
-	mu         sync.Mutex
-	calls      int64
-	failed     int64
-	totalMs    int64
-	totalChars int64
-	lastAt     time.Time
-}
-
-var modelMetricRegistry sync.Map // model -> *modelMetricState
-
-// RecordModelMetric 记录一次调用结果，供模型广场状态/延迟/吞吐展示。
+// RecordModelMetric 记录一次调用（落库，重启不丢）。
 func RecordModelMetric(modelName string, status int, durationMs int64, responseChars int) {
 	name := strings.TrimSpace(modelName)
 	if name == "" {
 		return
 	}
-	value, _ := modelMetricRegistry.LoadOrStore(name, &modelMetricState{})
-	state := value.(*modelMetricState)
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	state.calls++
-	if status == 0 || status >= 400 {
-		state.failed++
+	event := model.ModelMetricEvent{
+		ID:            uuid.NewString(),
+		Model:         name,
+		Status:        status,
+		DurationMs:    durationMs,
+		ResponseChars: responseChars,
+		CreatedAt:     now(),
 	}
-	if durationMs > 0 {
-		state.totalMs += durationMs
+	if err := repository.InsertModelMetricEvent(event); err != nil {
+		log.Printf("record model metric failed: model=%s err=%v", name, err)
 	}
-	if responseChars > 0 {
-		state.totalChars += int64(responseChars)
-	}
-	state.lastAt = time.Now()
 }
 
-// ModelMetricSnapshot 返回指标快照；窗口内无调用的模型标记为 Idle。
-func ModelMetricSnapshot(window time.Duration) map[string]ModelMetricSample {
-	result := make(map[string]ModelMetricSample)
-	cutoff := time.Now().Add(-window)
-	modelMetricRegistry.Range(func(key, value any) bool {
-		name, _ := key.(string)
-		state := value.(*modelMetricState)
-		state.mu.Lock()
-		calls, failed, totalMs, totalChars, lastAt := state.calls, state.failed, state.totalMs, state.totalChars, state.lastAt
-		state.mu.Unlock()
-		if calls == 0 {
-			return true
+// RecordModelTokenUsage 回填最近一次调用的真实 token 数，用于精确吞吐。
+func RecordModelTokenUsage(modelName string, outputTokens, cacheTokens int) {
+	if outputTokens <= 0 && cacheTokens <= 0 {
+		return
+	}
+	if err := repository.UpdateLatestModelMetricTokens(strings.TrimSpace(modelName), outputTokens, cacheTokens); err != nil {
+		log.Printf("record model tokens failed: model=%s err=%v", modelName, err)
+	}
+}
+
+// ModelMetricSnapshot 聚合窗口内指标；窗口内无调用的模型标记 Idle。
+func ModelMetricSnapshot(window time.Duration) (map[string]ModelMetricSample, error) {
+	since := time.Now().Add(-window).UTC().Format(time.RFC3339)
+	rows, err := repository.AggregateModelMetrics(since)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]ModelMetricSample, len(rows))
+	for _, row := range rows {
+		sample := ModelMetricSample{Model: row.Model, Calls: row.Calls, Failed: row.Failed, SuccessRate: 1}
+		if row.Calls > 0 {
+			sample.SuccessRate = float64(row.Calls-row.Failed) / float64(row.Calls)
 		}
-		sample := ModelMetricSample{Model: name, Calls: calls, Failed: failed, SuccessRate: 1}
-		if lastAt.Before(cutoff) {
-			sample.Idle = true
-			sample.LastUsedAt = lastAt.Format(time.RFC3339)
-			result[name] = sample
-			return true
+		sample.AvgLatencyMs = row.AvgDurationMs
+		// 优先用真实输出 token；没有则按响应字符估算。
+		tokens := float64(row.SumOutTokens)
+		if tokens <= 0 {
+			tokens = float64(row.SumChars) / 2
 		}
-		if calls > 0 {
-			sample.SuccessRate = float64(calls-failed) / float64(calls)
-			sample.AvgLatencyMs = float64(totalMs) / float64(calls)
-			if sample.AvgLatencyMs > 0 {
-				// 粗估吞吐：响应字符数 / 2 作为输出 token 数。
-				sample.AvgThroughput = (float64(totalChars) / 2) / (sample.AvgLatencyMs / 1000)
-			}
+		if sample.AvgLatencyMs > 0 && row.Calls > 0 {
+			sample.AvgThroughput = (tokens / float64(row.Calls)) / (sample.AvgLatencyMs / 1000)
 		}
-		sample.LastUsedAt = lastAt.Format(time.RFC3339)
-		result[name] = sample
-		return true
-	})
-	return result
+		result[row.Model] = sample
+	}
+	return result, nil
 }

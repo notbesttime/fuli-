@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"log"
 	"net/http"
 	"time"
 
@@ -9,7 +10,11 @@ import (
 
 // MarketModelMetrics 公开模型广场指标：近 15 分钟状态/延迟/吞吐与冷却渠道。
 func MarketModelMetrics(w http.ResponseWriter, r *http.Request) {
-	snapshot := service.ModelMetricSnapshot(15 * time.Minute)
+	snapshot, err := service.ModelMetricSnapshot(15 * time.Minute)
+	if err != nil {
+		log.Printf("market metrics failed: %v", err)
+		snapshot = map[string]service.ModelMetricSample{}
+	}
 	cooling := make([]string, 0)
 	for id, health := range service.ChannelHealthMap() {
 		if service.IsChannelCooling(health) {

@@ -464,6 +464,7 @@ func settleTokenBilling(ctx context.Context, tail []byte, userID, modelName, pat
 			return
 		}
 	}
+	service.RecordModelTokenUsage(modelName, completion, cached)
 	log.Printf("AI token settle: model=%s prompt=%d completion=%d cached=%d prepaid=%g actual=%g", modelName, prompt, completion, cached, prepaid, actual)
 }
 
