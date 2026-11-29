@@ -26,6 +26,11 @@ func normalizeCredits(value float64) float64 {
 	return math.Round(value*10000) / 10000
 }
 
+// normalizeBillingCredits 计费用取整：按百万分之一为单位（等价 New API 的整数 quota），避免小额调用被舍成 0。
+func normalizeBillingCredits(value float64) float64 {
+	return math.Round(value*1000000) / 1000000
+}
+
 type TokenClaims struct {
 	UserID   string         `json:"userId"`
 	Username string         `json:"username"`
@@ -422,7 +427,7 @@ func AdjustUserCredits(id string, credits float64) (model.User, error) {
 }
 
 func ConsumeUserCredits(userID string, modelName string, credits float64, path string, task ...any) error {
-	credits = normalizeCredits(credits)
+	credits = normalizeBillingCredits(credits)
 	var workflowTask any
 	billing := ModelBillingSnapshot{}
 	for _, value := range task {
@@ -463,7 +468,7 @@ func RefundUserCredits(userID string, modelName string, credits float64, path st
 	if len(snapshots) > 0 {
 		billing = snapshots[0]
 	}
-	credits = normalizeCredits(credits)
+	credits = normalizeBillingCredits(credits)
 	if credits <= 0 {
 		return nil
 	}

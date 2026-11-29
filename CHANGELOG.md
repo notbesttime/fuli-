@@ -2,6 +2,9 @@
 
 ## Unreleased
 
++ [新增] 文本模型改为 New API 式「先预扣、再结算」：按提示词估算 + max_tokens 预扣，响应后按真实 usage 多退少补，余额不足在预扣阶段即拦截
++ [调整] 计费精度提升到百万分之一：线上 numeric 列由 (20,2) 迁移到 (20,6)，计费取整独立于兑换金额取整（兑换不受影响）
+
 + [新增] 画布对话思考强度选择（关闭/低/中/高）：Qwen3 系走 enable_thinking + thinking_budget（512/2048/8192），DeepSeek-V3.2 与 GLM-4.5 走 thinking.type 开关，R1/Thinking 系提示固定开启
 + [调整] 算力展示最多 6 位小数，便于按 token 计费的微小扣费可读
 

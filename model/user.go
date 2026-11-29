@@ -34,7 +34,7 @@ type User struct {
 	Group           string     `json:"group" gorm:"size:64"`
 	BillingStrategy string     `json:"billingStrategy" gorm:"size:32;default:subscription_first"`
 	PreferredGroup  string     `json:"preferredGroup" gorm:"size:64"`
-	Credits         float64    `json:"credits" gorm:"type:decimal(20,4)"`
+	Credits         float64    `json:"credits" gorm:"type:decimal(20,6)"`
 	GithubID        string     `json:"githubId" gorm:"size:191"`
 	LinuxDoID       string     `json:"linuxDoId" gorm:"index"`
 	WechatID        string     `json:"wechatId" gorm:"size:191"`
@@ -115,8 +115,8 @@ type CreditLog struct {
 	ID        string        `json:"id" gorm:"primaryKey"`
 	UserID    string        `json:"userId" gorm:"index"`
 	Type      CreditLogType `json:"type" gorm:"size:32"`
-	Amount    float64       `json:"amount" gorm:"type:decimal(20,4)"`
-	Balance   float64       `json:"balance" gorm:"type:decimal(20,4)"`
+	Amount    float64       `json:"amount" gorm:"type:decimal(20,6)"`
+	Balance   float64       `json:"balance" gorm:"type:decimal(20,6)"`
 	RelatedID string        `json:"relatedId" gorm:"size:191"`
 	Remark    string        `json:"remark"`
 	Extra     string        `json:"extra" gorm:"type:text"`

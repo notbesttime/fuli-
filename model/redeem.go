@@ -14,7 +14,7 @@ type RedeemCode struct {
 	ID              string           `json:"id" gorm:"primaryKey"`
 	Code            string           `json:"code" gorm:"size:64;uniqueIndex"`
 	Amount          float64          `json:"amount" gorm:"type:decimal(20,2)"`
-	Credits         float64          `json:"credits" gorm:"type:decimal(20,4)"`
+	Credits         float64          `json:"credits" gorm:"type:decimal(20,6)"`
 	Status          RedeemCodeStatus `json:"status" gorm:"size:16;index"`
 	Batch           string           `json:"batch" gorm:"size:64;index"`
 	UsedBy          string           `json:"usedBy" gorm:"size:64;index"`

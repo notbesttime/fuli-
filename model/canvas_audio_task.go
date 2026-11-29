@@ -12,7 +12,7 @@ type CanvasAudioTask struct {
 	UserChannelID   string  `json:"userChannelId" gorm:"size:191"`
 	ChannelName     string  `json:"channelName" gorm:"size:191"`
 	WorkflowRef     string  `json:"workflowRef,omitempty" gorm:"type:text"`
-	Credits         float64 `json:"credits,omitempty" gorm:"type:decimal(20,4)"`
+	Credits         float64 `json:"credits,omitempty" gorm:"type:decimal(20,6)"`
 	Status          string  `json:"status" gorm:"size:32;index:idx_canvas_audio_tasks_status_completed_at,priority:1"`
 	Progress        int     `json:"progress"`
 	Prompt          string  `json:"prompt" gorm:"type:text"`

@@ -516,7 +516,7 @@ func TokenUsageCredits(prices TokenPrices, promptTokens, completionTokens, cache
 		cache = prices.Input
 	}
 	price := (float64(promptTokens-cachedTokens)*prices.Input + float64(cachedTokens)*cache + float64(completionTokens)*prices.Output) / 1000000
-	credits := math.Round(price/prices.Rate*10000) / 10000
+	credits := math.Round(price/prices.Rate*1000000) / 1000000
 	return credits
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -173,10 +174,14 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 			Fail(w, "AI 接口请求失败")
 			return
 		}
-		// 按 token 计费：单价随用量变化，改为响应后按 usage 结算。
+		// 按 token 计费：先按估算预扣，响应后按真实 usage 多退少补。
 		if usage.BillingMode == model.BillingModeToken {
 			tokenBilling = true
 			body = withStreamUsageRequested(body)
+			if prices, priceErr := service.ResolveTokenPricesInContext(r.Context(), modelName); priceErr == nil {
+				promptTokens, maxTokens := estimateTokenRequest(body, contentType)
+				credits = service.TokenUsageCredits(prices, promptTokens, maxTokens, 0)
+			}
 		} else {
 			credits = usage.Credits * float64(readAIRequestCount(body, contentType, false))
 		}
@@ -296,7 +301,7 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if tokenBilling {
 			capture := &tailCaptureWriter{ResponseWriter: w}
 			serveAIResponse(capture, response, request, attemptChannel, logContext, refundCredits)
-			settleTokenBilling(r.Context(), capture.Tail(), user.ID, modelName, prepared.path)
+			settleTokenBilling(r.Context(), capture.Tail(), user.ID, modelName, prepared.path, credits)
 			return
 		}
 		serveAIResponse(w, response, request, attemptChannel, logContext, refundCredits)
@@ -400,8 +405,41 @@ func parseTokenUsage(tail []byte) (prompt, completion, cached int, ok bool) {
 	return prompt, completion, cached, true
 }
 
-// settleTokenBilling 按实际 token 用量扣费；无用量信息时不扣费。
-func settleTokenBilling(ctx context.Context, tail []byte, userID, modelName, path string) {
+// estimateTokenRequest 粗估提示词 token 与输出上限，用于预扣。
+func estimateTokenRequest(body []byte, contentType string) (promptTokens int, maxTokens int) {
+	maxTokens = 1024
+	var payload struct {
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+		MaxTokens           *int `json:"max_tokens"`
+		MaxCompletionTokens *int `json:"max_completion_tokens"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return 512, maxTokens
+	}
+	runes := 0
+	for _, message := range payload.Messages {
+		runes += len([]rune(message.Role)) + len([]rune(string(message.Content)))
+	}
+	promptTokens = runes / 2
+	if promptTokens < 16 {
+		promptTokens = 16
+	}
+	if payload.MaxCompletionTokens != nil && *payload.MaxCompletionTokens > 0 {
+		maxTokens = *payload.MaxCompletionTokens
+	} else if payload.MaxTokens != nil && *payload.MaxTokens > 0 {
+		maxTokens = *payload.MaxTokens
+	}
+	if maxTokens > 4096 {
+		maxTokens = 4096
+	}
+	return promptTokens, maxTokens
+}
+
+// settleTokenBilling 按实际 token 用量结算：预扣多退少补。
+func settleTokenBilling(ctx context.Context, tail []byte, userID, modelName, path string, prepaid float64) {
 	prompt, completion, cached, ok := parseTokenUsage(tail)
 	if !ok {
 		log.Printf("AI token billing skipped: model=%s user=%s no usage in response", modelName, userID)
@@ -412,15 +450,21 @@ func settleTokenBilling(ctx context.Context, tail []byte, userID, modelName, pat
 		log.Printf("AI token billing price failed: model=%s err=%v", modelName, err)
 		return
 	}
-	credits := service.TokenUsageCredits(prices, prompt, completion, cached)
-	if credits <= 0 {
-		return
+	actual := service.TokenUsageCredits(prices, prompt, completion, cached)
+	delta := math.Round((actual-prepaid)*1e6) / 1e6
+	snapshot := service.RequestBillingSnapshot(ctx)
+	if delta > 0 {
+		if err := service.ConsumeUserCredits(userID, modelName, delta, path, snapshot); err != nil {
+			log.Printf("AI token settle consume failed: user=%s model=%s delta=%g err=%v", userID, modelName, delta, err)
+			return
+		}
+	} else if delta < 0 {
+		if err := service.RefundUserCredits(userID, modelName, -delta, path, snapshot); err != nil {
+			log.Printf("AI token settle refund failed: user=%s model=%s delta=%g err=%v", userID, modelName, delta, err)
+			return
+		}
 	}
-	if err := service.ConsumeUserCredits(userID, modelName, credits, path, service.RequestBillingSnapshot(ctx)); err != nil {
-		log.Printf("AI token billing consume failed: user=%s model=%s credits=%g err=%v", userID, modelName, credits, err)
-		return
-	}
-	log.Printf("AI token billing: model=%s prompt=%d completion=%d cached=%d credits=%g", modelName, prompt, completion, cached, credits)
+	log.Printf("AI token settle: model=%s prompt=%d completion=%d cached=%d prepaid=%g actual=%g", modelName, prompt, completion, cached, prepaid, actual)
 }
 
 type aiLogContext struct {
