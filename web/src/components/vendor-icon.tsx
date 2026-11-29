@@ -1,48 +1,53 @@
-// 模型厂商图标：按厂商给出配色与标识，用于卡片与表格。
-import type { CSSProperties } from "react";
-
-type VendorMeta = { label: string; color: string; glyph: string };
-
-const vendorMetas: Array<{ match: string[]; meta: VendorMeta }> = [
-    { match: ["deepseek", "深度求索"], meta: { label: "DeepSeek", color: "#4D6BFE", glyph: "🐳" } },
-    { match: ["qwen", "通义", "tongyi"], meta: { label: "Qwen", color: "#7B61FF", glyph: "Q" } },
-    { match: ["glm", "zhipu", "智谱"], meta: { label: "GLM", color: "#155EEF", glyph: "GLM" } },
-    { match: ["claude", "anthropic"], meta: { label: "Claude", color: "#D97757", glyph: "✳" } },
-    { match: ["gpt", "openai"], meta: { label: "GPT", color: "#10A37F", glyph: "GPT" } },
-    { match: ["siliconflow", "硅基流动"], meta: { label: "硅基流动", color: "#2D7DD2", glyph: "S" } },
-    { match: ["minimax"], meta: { label: "MiniMax", color: "#FF6B35", glyph: "M" } },
-    { match: ["ling", "inclusionai", "蚂蚁"], meta: { label: "Ling", color: "#0EA5E9", glyph: "L" } },
-    { match: ["seed", "bytedance", "字节"], meta: { label: "Seed", color: "#22C55E", glyph: "S" } },
-    { match: ["awa"], meta: { label: "AWA", color: "#10B981", glyph: "A" } },
+// 厂商图标：使用本地化的真实品牌 logo（来自 simple-icons / 各厂商官网 favicon）。
+const logoMap: Array<{ match: string[]; src: string; name: string }> = [
+    { match: ["deepseek", "深度求索"], src: "/vendors/deepseek.svg", name: "DeepSeek" },
+    { match: ["qwen", "通义", "tongyi"], src: "/vendors/qwen.svg", name: "Qwen" },
+    { match: ["glm", "zhipu", "智谱", "bigmodel"], src: "/vendors/zhipu.png", name: "GLM" },
+    { match: ["claude", "anthropic"], src: "/vendors/anthropic.svg", name: "Claude" },
+    { match: ["gpt", "openai", "GPT生图"], src: "/vendors/openai.png", name: "GPT" },
+    { match: ["siliconflow", "硅基流动"], src: "/vendors/siliconflow.png", name: "硅基流动" },
+    { match: ["minimax"], src: "/vendors/minimax.svg", name: "MiniMax" },
+    { match: ["seed", "bytedance", "字节"], src: "/vendors/bytedance.svg", name: "Seed" },
 ];
 
-export function vendorMeta(vendor: string): VendorMeta {
+export function vendorMeta(vendor: string) {
     const value = (vendor || "").toLowerCase();
-    const hit = vendorMetas.find((item) => item.match.some((key) => value.includes(key)));
-    if (hit) return hit.meta;
-    const label = (vendor || "其他").trim();
-    return { label, color: "#64748B", glyph: label.slice(0, 1).toUpperCase() || "?" };
+    const hit = logoMap.find((item) => item.match.some((key) => value.includes(key.toLowerCase())));
+    if (hit) return { name: hit.name, src: hit.src as string | undefined, glyph: hit.name.slice(0, 1), color: "#64748B" };
+    const label = (vendor || "其他").trim() || "其他";
+    return { name: label, src: undefined as string | undefined, glyph: label.slice(0, 1).toUpperCase(), color: "#64748B" };
 }
-
-const baseStyle: CSSProperties = {
-    width: 16,
-    height: 16,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 9999,
-    marginRight: 4,
-    fontSize: 9,
-    fontWeight: 700,
-    lineHeight: 1,
-    color: "#fff",
-    flexShrink: 0,
-};
 
 export function VendorIcon({ vendor, size = 16 }: { vendor: string; size?: number }) {
     const meta = vendorMeta(vendor);
+    if (meta.src) {
+        const raster = meta.src.endsWith(".png");
+        return (
+            <span
+                style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: size,
+                    height: size,
+                    marginRight: 4,
+                    flexShrink: 0,
+                    borderRadius: 4,
+                    // 位图 logo 加深/浅色都可能看不清，给白色圆角底
+                    background: raster ? "#ffffff" : "transparent",
+                    padding: raster ? 1 : 0,
+                    boxSizing: "border-box",
+                }}
+            >
+                <img src={meta.src} alt={meta.name} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+            </span>
+        );
+    }
     return (
-        <span aria-hidden style={{ ...baseStyle, width: size, height: size, background: meta.color, fontSize: Math.max(8, size * 0.55) }}>
+        <span
+            aria-hidden
+            style={{ width: size, height: size, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 9999, marginRight: 4, background: meta.color, color: "#fff", fontSize: Math.max(8, size * 0.55), fontWeight: 700, lineHeight: 1, flexShrink: 0 }}
+        >
             {meta.glyph}
         </span>
     );
