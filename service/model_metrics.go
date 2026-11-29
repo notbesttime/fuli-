@@ -2,6 +2,7 @@ package service
 
 import (
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ type ModelMetricSample struct {
 }
 
 // RecordModelMetric 记录一次调用（落库，重启不丢）。
-func RecordModelMetric(userID, modelName string, status int, durationMs int64, responseChars int) {
+func RecordModelMetric(userID, modelName string, status int, durationMs int64, responseChars int, credits float64) {
 	name := strings.TrimSpace(modelName)
 	if name == "" {
 		return
@@ -32,6 +33,7 @@ func RecordModelMetric(userID, modelName string, status int, durationMs int64, r
 		UserID:        userID,
 		Model:         name,
 		Status:        status,
+		Credits:       credits,
 		DurationMs:    durationMs,
 		ResponseChars: responseChars,
 		CreatedAt:     now(),
@@ -76,4 +78,82 @@ func ModelMetricSnapshot(window time.Duration) (map[string]ModelMetricSample, er
 		result[row.Model] = sample
 	}
 	return result, nil
+}
+
+// UserTokenSeries 用户 token 用量明细聚合。
+type UserDailyPoint struct {
+	Date         string  `json:"date"`
+	Calls        int64   `json:"calls"`
+	InputTokens  int64   `json:"inputTokens"`
+	OutputTokens int64   `json:"outputTokens"`
+	CacheTokens  int64   `json:"cacheTokens"`
+	Credits      float64 `json:"credits"`
+}
+
+type UserModelPoint struct {
+	Model        string  `json:"model"`
+	Calls        int64   `json:"calls"`
+	InputTokens  int64   `json:"inputTokens"`
+	OutputTokens int64   `json:"outputTokens"`
+	CacheTokens  int64   `json:"cacheTokens"`
+	Credits      float64 `json:"credits"`
+}
+
+// BuildUserTokenAnalytics 按 CST 日期与模型聚合事件。
+func BuildUserTokenAnalytics(userID string, since, until time.Time) ([]UserDailyPoint, []UserModelPoint, error) {
+	events, err := repository.ListModelMetricEvents(userID, since.UTC().Format(time.RFC3339), until.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, nil, err
+	}
+	cst := time.FixedZone("CST", 8*3600)
+	daily := map[string]*UserDailyPoint{}
+	byModel := map[string]*UserModelPoint{}
+	for _, event := range events {
+		stamp, parseErr := time.Parse(time.RFC3339, event.CreatedAt)
+		day := event.CreatedAt
+		if parseErr == nil {
+			day = stamp.In(cst).Format("2006-01-02")
+		} else if len(event.CreatedAt) >= 10 {
+			day = event.CreatedAt[:10]
+		}
+		point, ok := daily[day]
+		if !ok {
+			point = &UserDailyPoint{Date: day}
+			daily[day] = point
+		}
+		point.Calls++
+		point.InputTokens += int64(event.InputTokens)
+		point.OutputTokens += int64(event.OutputTokens)
+		point.CacheTokens += int64(event.CacheTokens)
+		point.Credits += event.Credits
+
+		modelPoint, ok := byModel[event.Model]
+		if !ok {
+			modelPoint = &UserModelPoint{Model: event.Model}
+			byModel[event.Model] = modelPoint
+		}
+		modelPoint.Calls++
+		modelPoint.InputTokens += int64(event.InputTokens)
+		modelPoint.OutputTokens += int64(event.OutputTokens)
+		modelPoint.CacheTokens += int64(event.CacheTokens)
+		modelPoint.Credits += event.Credits
+	}
+	dailyList := make([]UserDailyPoint, 0, len(daily))
+	for _, point := range daily {
+		dailyList = append(dailyList, *point)
+	}
+	sort.Slice(dailyList, func(i, j int) bool { return dailyList[i].Date < dailyList[j].Date })
+	modelList := make([]UserModelPoint, 0, len(byModel))
+	for _, point := range byModel {
+		modelList = append(modelList, *point)
+	}
+	sort.Slice(modelList, func(i, j int) bool {
+		left := modelList[i].InputTokens + modelList[i].OutputTokens
+		right := modelList[j].InputTokens + modelList[j].OutputTokens
+		if left != right {
+			return left > right
+		}
+		return modelList[i].Calls > modelList[j].Calls
+	})
+	return dailyList, modelList, nil
 }

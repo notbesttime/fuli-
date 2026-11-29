@@ -70,3 +70,18 @@ func AggregateUserTokenUsage(userID, since, until string) (UserTokenAggregate, e
 	err = query.Select("COUNT(*) as calls, COALESCE(SUM(input_tokens),0) as input_tokens, COALESCE(SUM(output_tokens),0) as output_tokens, COALESCE(SUM(cache_tokens),0) as cache_tokens, COALESCE(SUM(duration_ms),0) as total_duration").Scan(&result).Error
 	return result, err
 }
+
+// ListModelMetricEvents 读取某用户在 [since, until) 的事件，供按日/按模型聚合。
+func ListModelMetricEvents(userID, since, until string) ([]model.ModelMetricEvent, error) {
+	db, err := DB()
+	if err != nil {
+		return nil, err
+	}
+	items := make([]model.ModelMetricEvent, 0)
+	query := db.Where("created_at >= ? AND created_at < ?", since, until)
+	if userID != "" {
+		query = query.Where("user_id = ?", userID)
+	}
+	err = query.Order("created_at asc").Find(&items).Error
+	return items, err
+}

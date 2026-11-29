@@ -187,7 +187,7 @@ export default function DashboardPage() {
                                 </div>
                             </section>
                         ) : null}
-                        {active === "analytics" ? <AnalyticsCharts data={data} loading={loading} /> : null}
+                        {active === "analytics" ? <AnalyticsCharts /> : null}
                         {active === "api-keys" ? (
                             <section aria-label={t("dashboard.apiKeys")}>
                                 {keysError ? <Alert className="mb-4" type="error" showIcon title={keysError} action={<Button size="small" onClick={() => void loadKeys()}>{t("wallet.retry")}</Button>} /> : null}

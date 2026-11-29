@@ -54,7 +54,13 @@ func UserTokenUsage(w http.ResponseWriter, r *http.Request) {
 		avgRpm = float64(agg.Calls) / minutes
 		avgTpm = float64(agg.InputTokens+agg.OutputTokens) / minutes
 	}
+	daily, byModel, analyticsErr := service.BuildUserTokenAnalytics(user.ID, since, until)
+	if analyticsErr != nil {
+		daily, byModel = nil, nil
+	}
 	OK(w, map[string]any{
+		"daily":        daily,
+		"byModel":      byModel,
 		"calls":        agg.Calls,
 		"inputTokens":  agg.InputTokens,
 		"outputTokens": agg.OutputTokens,

@@ -8,6 +8,7 @@ type ModelMetricEvent struct {
 	Status        int    `json:"status"`
 	DurationMs    int64  `json:"durationMs"`
 	ResponseChars int    `json:"responseChars"`
+	Credits       float64 `json:"credits"`
 	InputTokens   int    `json:"inputTokens"`
 	OutputTokens  int    `json:"outputTokens"`
 	CacheTokens   int    `json:"cacheTokens"`
