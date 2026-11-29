@@ -118,8 +118,20 @@ export default function MarketPage() {
     const [groupFilter, setGroupFilter] = useState<string>("all");
     const [billingFilter, setBillingFilter] = useState<MarketBillingMode | "all">("all");
     const [endpointFilter, setEndpointFilter] = useState<MarketModel["kind"] | "all">("all");
-    const [viewMode, setViewMode] = useState<ViewMode>("table");
+    const [viewMode, setViewMode] = useState<ViewMode>("card");
     const [detail, setDetail] = useState<MarketListing | null>(null);
+    const [metrics, setMetrics] = useState<{ models: Record<string, { successRate: number; avgLatencyMs: number; avgThroughput: number; calls: number; idle: boolean }>; coolingChannels: string[] }>({ models: {}, coolingChannels: [] });
+    useEffect(() => {
+        let alive = true;
+        const load = () => fetch("/api/market/metrics").then((res) => res.json()).then((payload) => {
+            if (!alive) return;
+            const data = payload?.data;
+            if (data?.models) setMetrics({ models: data.models, coolingChannels: data.coolingChannels || [] });
+        }).catch(() => undefined);
+        void load();
+        const timer = window.setInterval(load, 60000);
+        return () => { alive = false; window.clearInterval(timer); };
+    }, []);
     const dark = useThemeStore((state) => state.theme === "dark");
     useEffect(() => {
         if (isLoading) startNavigationProgress();
@@ -215,39 +227,66 @@ export default function MarketPage() {
         </>
     );
 
+    const modelStatus = (entry: MarketListing) => {
+        const metric = metrics.models[entry.model.model];
+        const channels = entry.group.channels || [];
+        const allCooling = channels.length > 0 && channels.every((channel) => metrics.coolingChannels.includes(channel.id));
+        if (metric && !metric.idle && metric.calls > 0) {
+            return { successRate: metric.successRate, latency: metric.avgLatencyMs as number | undefined, throughput: metric.avgThroughput as number | undefined };
+        }
+        // 窗口内无调用：上游未冷却按 100% 展示
+        return { successRate: allCooling ? 0 : 1, latency: undefined as number | undefined, throughput: undefined as number | undefined };
+    };
+
     const renderCard = (entry: MarketListing) => (
-        <div key={entry.group.id + ":" + entry.model.model} onClick={() => setDetail(entry)} title="点击查看详情" className="cursor-pointer transition hover:shadow-md flex h-full flex-col gap-3 rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4">
-            <div className="min-w-0">
-                <div className="break-all font-mono text-sm font-semibold">{entry.model.model}</div>
+        <div key={entry.group.id + ":" + entry.model.model} onClick={() => setDetail(entry)} title="点击查看详情" className="group cursor-pointer overflow-hidden rounded-xl border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] transition hover:-translate-y-0.5 hover:shadow-lg">
+            <div className="border-b border-[var(--ant-color-border-secondary)] bg-gradient-to-br from-[var(--ant-color-primary-bg)] to-transparent px-4 py-3">
+                <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 break-all font-mono text-[13px] font-semibold leading-5">{entry.model.model}</div>
+                    <span className="shrink-0"><SmallTag><VendorIcon vendor={marketPlatform(entry.model)} /></SmallTag></span>
+                </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <SmallTag><VendorIcon vendor={marketPlatform(entry.model)} />{marketPlatform(entry.model)}</SmallTag>
-                    <SmallTag>{marketBillingModeLabels[entry.model.billingMode]}</SmallTag>
                     <SmallTag>{marketEndpointLabels[entry.model.kind]}</SmallTag>
                     {marketConstraintTags(entry.model).map((tag) => (
                         <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
                     ))}
-                </div>
-                {entry.model.desc ? <p className="mb-0 mt-2 line-clamp-2 text-xs leading-5 text-[var(--ant-color-text-secondary)]">{entry.model.desc}</p> : null}
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                    <div className="mb-1 text-xs text-[var(--ant-color-text-tertiary)]">基础价</div>
-                    {renderPriceBreakdown(entry.model, entry.group, false)}
-                </div>
-                <div>
-                    <div className="mb-1 text-xs text-[var(--ant-color-text-tertiary)]">本组价格</div>
-                    {renderPriceBreakdown(entry.model, entry.group, true)}
+                    {entry.model.tags.filter((tag) => !["text", "image"].includes(tag)).slice(0, 3).map((tag) => (
+                        <SmallTag key={tag} className="!text-[var(--ant-color-primary)]">{tag}</SmallTag>
+                    ))}
                 </div>
             </div>
-            <div className="text-sm">
-                <div className="mb-1 text-xs text-[var(--ant-color-text-tertiary)]">可用渠道</div>
-                {entry.group.available ? (
-                    <div className="flex flex-wrap gap-1">
-                        {entry.group.channels.map((channel) => <SmallTag key={channel.id} color="green">{channel.name}</SmallTag>)}
+            <div className="space-y-3 px-4 py-3">
+                {entry.model.desc ? <p className="m-0 line-clamp-2 text-xs leading-5 text-[var(--ant-color-text-secondary)]">{entry.model.desc}</p> : null}
+                <div className="flex items-end justify-between gap-2">
+                    <div>
+                        <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{marketBillingModeLabels[entry.model.billingMode]} · 本组价</div>
+                        <div className="text-lg font-semibold leading-7 text-[var(--ant-color-primary)]">
+                            ¥{formatMarketPrice(entry.group.price)}<span className="ml-1 text-[11px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span>
+                        </div>
                     </div>
-                ) : <SmallTag>暂无渠道</SmallTag>}
+                    <div className="text-right text-[11px] leading-5 text-[var(--ant-color-text-tertiary)]">
+                        {entry.model.billingMode === "token" ? <>输入 ¥{formatMarketPrice(entry.model.inputPrice || 0)}<br />输出 ¥{formatMarketPrice(entry.model.outputPrice || 0)}</> : <>基础价 ¥{formatMarketPrice(entry.model.basePrice)}</>}
+                    </div>
+                </div>
+                <div className="grid grid-cols-4 gap-2 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2.5 text-center">
+                    <div>
+                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">分组</div>
+                        <div className="truncate text-[11px] font-medium" title={entry.group.name}>{entry.group.name}</div>
+                    </div>
+                    <div>
+                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">状态</div>
+                        <div className={"text-[11px] font-semibold " + statusClass(modelStatus(entry).successRate)}>{formatStatus(modelStatus(entry).successRate)}</div>
+                    </div>
+                    <div>
+                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">延迟</div>
+                        <div className="text-[11px] font-medium">{formatLatency(modelStatus(entry).latency)}</div>
+                    </div>
+                    <div>
+                        <div className="text-[10px] text-[var(--ant-color-text-tertiary)]">吞吐</div>
+                        <div className="text-[11px] font-medium">{formatThroughput(modelStatus(entry).throughput)}</div>
+                    </div>
+                </div>
             </div>
-            {entry.model.tags.length ? <div className="flex flex-wrap gap-1">{entry.model.tags.map((tag) => <SmallTag key={tag}>{tag}</SmallTag>)}</div> : null}
         </div>
     );
 
@@ -426,4 +465,25 @@ export default function MarketPage() {
             </Modal>
         </main>
     );
+}
+
+function statusClass(rate: number) {
+    if (rate >= 0.99) return "text-emerald-600 dark:text-emerald-400";
+    if (rate >= 0.9) return "text-amber-600 dark:text-amber-400";
+    return "text-rose-600 dark:text-rose-400";
+}
+
+function formatStatus(rate: number) {
+    const percent = Math.max(0, Math.min(1, rate)) * 100;
+    return percent >= 99.5 ? "100%" : percent.toFixed(1) + "%";
+}
+
+function formatLatency(ms?: number) {
+    if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return "—";
+    return ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : Math.round(ms) + "ms";
+}
+
+function formatThroughput(tps?: number) {
+    if (tps === undefined || !Number.isFinite(tps) || tps <= 0) return "—";
+    return tps.toFixed(1) + " tok/s";
 }
