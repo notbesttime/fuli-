@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DatePicker, Segmented, Skeleton } from "antd";
 import type { Dayjs } from "dayjs";
 
-import { consoleText } from "@/lib/console-locale";
+import { useAnimatedNumber } from "@/hooks/use-animated-number";
 import { fetchTokenUsage, type TokenUsage, type TokenUsageRange } from "@/services/api/token-usage";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { useUserStore } from "@/stores/use-user-store";
@@ -19,6 +19,11 @@ const RANGE_OPTIONS: Array<{ label: string; value: TokenUsageRange }> = [
 
 const formatNumber = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
 const formatFloat = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+
+function RollingTotal({ value }: { value: number }) {
+    const animated = useAnimatedNumber(value);
+    return <span>{formatNumber(animated)}</span>;
+}
 
 export function TokenStatsPanel({ compact = false, creditsSpent }: { compact?: boolean; creditsSpent?: number }) {
     const locale = useConsolePreferences((state) => state.locale);
@@ -83,7 +88,7 @@ export function TokenStatsPanel({ compact = false, creditsSpent }: { compact?: b
                 </div>
                 {loading && !data ? <Skeleton active paragraph={false} className="mt-3" /> : (
                     <>
-                        <div className="mt-3 text-2xl font-semibold tabular-nums">{formatNumber(data?.totalTokens || 0)}</div>
+                        <div className="mt-3 text-2xl font-semibold tabular-nums"><RollingTotal value={data?.totalTokens || 0} /></div>
                         <div className="mt-1 text-xs text-muted-foreground">
                             输入 {formatNumber(data?.inputTokens || 0)} · 输出 {formatNumber(data?.outputTokens || 0)} · 缓存 {formatNumber(data?.cacheTokens || 0)}
                         </div>
