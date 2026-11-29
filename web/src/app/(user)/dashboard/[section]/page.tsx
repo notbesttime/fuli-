@@ -144,13 +144,6 @@ export default function DashboardPage() {
                 <div className="flex flex-col gap-6 lg:flex-row">
                     <nav aria-label={t("nav.console")} className="flex shrink-0 gap-1 overflow-x-auto border-b pb-2 lg:sticky lg:top-0 lg:w-44 lg:flex-col lg:self-start lg:border-b-0 lg:pb-0 lg:pr-3">
                         <span className="hidden px-3 py-2 text-xs text-muted-foreground lg:block">{locale === "zh-CN" ? "常规" : "General"}</span>
-                        <Link
-                            href="/credits"
-                            className="flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm text-stone-600 transition hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
-                        >
-                            <Wallet className="size-4 shrink-0" />
-                            <span className="whitespace-nowrap">{t("nav.credits")}</span>
-                        </Link>
                         {sections.map(({ id, label, icon: Icon, available }) => (
                             <Link
                                 key={id}
@@ -166,6 +159,13 @@ export default function DashboardPage() {
                                 <span className="whitespace-nowrap">{label}</span>
                             </Link>
                         ))}
+                        <Link
+                            href="/credits"
+                            className="flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm text-stone-600 transition hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+                        >
+                            <Wallet className="size-4 shrink-0" />
+                            <span className="whitespace-nowrap">{t("nav.credits")}</span>
+                        </Link>
                         <Link
                             href="/profile"
                             className="flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm text-stone-600 transition hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
