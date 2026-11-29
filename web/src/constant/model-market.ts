@@ -23,6 +23,11 @@ export type MarketModel = {
     prices: MarketGroupPrice[];
     resolutions: Omit<MarketResolutionPrice, "price">[];
     kind: "image" | "video" | "text";
+    desc?: string;
+    // token 计费才有：输入/输出/缓存单价（元/百万 tokens）。
+    inputPrice?: number;
+    outputPrice?: number;
+    cachePrice?: number;
 };
 
 export type MarketListing = { model: MarketModel; group: MarketGroupPrice };
@@ -36,7 +41,7 @@ export type MarketFilters = {
 };
 export type MarketFacet = "platform" | "groupId" | "ratio" | "billingMode" | "endpoint";
 export const marketEndpointLabels: Record<MarketModel["kind"], string> = {
-    image: "图片",
+    image: "生图",
     video: "视频",
     text: "文本",
 };
@@ -119,6 +124,10 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 billingMode,
                 basePrice,
                 kind,
+                desc: base?.desc || entries[0]?.desc || "",
+                inputPrice: Number(base?.inputPrice) || 0,
+                outputPrice: Number(base?.outputPrice) || 0,
+                cachePrice: Number(base?.cachePrice) || 0,
                 resolutions,
                 prices: groups.map((group) => {
                     const bound = modelChannels.filter((channel) => (channel.groups?.length ? channel.groups : ["default"]).includes(group.id));

@@ -301,6 +301,7 @@ export type AdminModelCost = {
     cachePrice?: number;
     vendor?: string;
     tags?: string[];
+    desc?: string;
 };
 
 export type AdminModelGroup = {

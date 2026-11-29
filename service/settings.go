@@ -352,6 +352,10 @@ func normalizePublicSettingWithChannels(setting model.PublicSetting, channels []
 		if cost.Tags == nil {
 			cost.Tags = []string{}
 		}
+		cost.Desc = strings.TrimSpace(cost.Desc)
+		if len([]rune(cost.Desc)) > 600 {
+			cost.Desc = string([]rune(cost.Desc)[:600])
+		}
 	}
 	if setting.ModelChannel.AllowCustomChannel == nil {
 		enabled := true

@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronUp, LayoutGrid, Search, Table2 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ComponentProps, ReactNode } from "react";
-import { Empty, Input, Spin, Table, Tag, Typography } from "antd";
+import { Descriptions, Empty, Input, Modal, Spin, Table, Tag, Typography } from "antd";
 import type { MarketBillingMode, MarketFilters, MarketGroupPrice, MarketListing, MarketModel } from "@/constant/model-market";
 import { buildMarketListings, buildMarketModels, filterMarketListings, formatMarketPrice, marketBillingModeLabels, marketBillingUnit, marketConstraintTags, marketEndpointLabels, marketFacetEnabled, marketPlatform } from "@/constant/model-market";
 import { VendorIcon } from "@/components/vendor-icon";
@@ -119,6 +119,7 @@ export default function MarketPage() {
     const [billingFilter, setBillingFilter] = useState<MarketBillingMode | "all">("all");
     const [endpointFilter, setEndpointFilter] = useState<MarketModel["kind"] | "all">("all");
     const [viewMode, setViewMode] = useState<ViewMode>("table");
+    const [detail, setDetail] = useState<MarketListing | null>(null);
     const dark = useThemeStore((state) => state.theme === "dark");
     useEffect(() => {
         if (isLoading) startNavigationProgress();
@@ -215,7 +216,7 @@ export default function MarketPage() {
     );
 
     const renderCard = (entry: MarketListing) => (
-        <div key={entry.group.id + ":" + entry.model.model} className="flex h-full flex-col gap-3 rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4">
+        <div key={entry.group.id + ":" + entry.model.model} onClick={() => setDetail(entry)} title="点击查看详情" className="cursor-pointer transition hover:shadow-md flex h-full flex-col gap-3 rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-4">
             <div className="min-w-0">
                 <div className="break-all font-mono text-sm font-semibold">{entry.model.model}</div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -226,6 +227,7 @@ export default function MarketPage() {
                         <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
                     ))}
                 </div>
+                {entry.model.desc ? <p className="mb-0 mt-2 line-clamp-2 text-xs leading-5 text-[var(--ant-color-text-secondary)]">{entry.model.desc}</p> : null}
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
@@ -276,6 +278,7 @@ export default function MarketPage() {
                                 render: (_, entry) => (
                                     <div className="min-w-0">
                                         <div className="break-all font-mono text-sm font-medium">{entry.model.model}</div>
+                                        {entry.model.desc ? <div className="mt-0.5 line-clamp-1 text-xs text-[var(--ant-color-text-tertiary)]" title={entry.model.desc}>{entry.model.desc}</div> : null}
                                         <SmallTag className="mt-1"><VendorIcon vendor={marketPlatform(entry.model)} />{marketPlatform(entry.model)}</SmallTag>
                                         <div className="mt-1 flex flex-wrap gap-1">
                                             {marketConstraintTags(entry.model).map((tag) => (
@@ -389,6 +392,38 @@ export default function MarketPage() {
                     </section>
                 </div>
             </div>
+            <Modal
+                open={Boolean(detail)}
+                onCancel={() => setDetail(null)}
+                footer={null}
+                width={640}
+                title={detail ? detail.model.model : ""}
+            >
+                {detail ? (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center gap-1">
+                            <SmallTag><VendorIcon vendor={marketPlatform(detail.model)} />{marketPlatform(detail.model)}</SmallTag>
+                            <SmallTag>{marketBillingModeLabels[detail.model.billingMode]}</SmallTag>
+                            <SmallTag>{marketEndpointLabels[detail.model.kind]}</SmallTag>
+                            {detail.model.tags.map((tag) => <SmallTag key={tag}>{tag}</SmallTag>)}
+                        </div>
+                        {detail.model.desc ? <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[var(--ant-color-text-secondary)]">{detail.model.desc}</p> : null}
+                        <Descriptions column={1} size="small" bordered>
+                            {detail.model.billingMode === "token" ? (
+                                <>
+                                    <Descriptions.Item label="输入价">{formatMarketPrice(detail.model.inputPrice || 0)} 元/百万 tokens</Descriptions.Item>
+                                    <Descriptions.Item label="输出价">{formatMarketPrice(detail.model.outputPrice || 0)} 元/百万 tokens</Descriptions.Item>
+                                    <Descriptions.Item label="缓存命中">{formatMarketPrice(detail.model.cachePrice || 0)} 元/百万 tokens</Descriptions.Item>
+                                </>
+                            ) : (
+                                <Descriptions.Item label="单价">{formatMarketPrice(detail.model.basePrice)} {marketBillingUnit(detail.model.billingMode)}</Descriptions.Item>
+                            )}
+                            <Descriptions.Item label="本组价格">{formatMarketPrice(detail.group.price)} {marketBillingUnit(detail.model.billingMode)}（×{formatRatio(detail.group.ratio)}）</Descriptions.Item>
+                            <Descriptions.Item label="可用渠道">{detail.group.available ? detail.group.channels.map((channel) => channel.name).join("、") : "暂无渠道"}</Descriptions.Item>
+                        </Descriptions>
+                    </div>
+                ) : null}
+            </Modal>
         </main>
     );
 }

@@ -107,6 +107,8 @@ type ModelCost struct {
 	CachePrice  float64  `json:"cachePrice,omitempty"`
 	Vendor      string   `json:"vendor,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。
+	Desc string `json:"desc,omitempty"`
 }
 
 // ModelGroup 模型分组，ratio 为该分组的价格倍率。
