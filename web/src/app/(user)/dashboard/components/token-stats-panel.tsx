@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { DatePicker, Segmented, Skeleton } from "antd";
-import type { Dayjs } from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 
 import { useAnimatedNumber } from "@/hooks/use-animated-number";
 import { fetchTokenUsage, type TokenUsage, type TokenUsageRange } from "@/services/api/token-usage";
@@ -25,22 +25,38 @@ function RollingTotal({ value }: { value: number }) {
     return <span>{formatNumber(animated)}</span>;
 }
 
-export function TokenStatsPanel({ compact = false, creditsSpent }: { compact?: boolean; creditsSpent?: number }) {
+type ControlledProps = {
+    range?: TokenUsageRange;
+    onRangeChange?: (range: TokenUsageRange) => void;
+    dates?: [dayjs.Dayjs, dayjs.Dayjs] | null;
+    onDatesChange?: (dates: [dayjs.Dayjs, dayjs.Dayjs] | null) => void;
+    data?: TokenUsage | null;
+    loading?: boolean;
+};
+
+export function TokenStatsPanel({ compact = false, creditsSpent, range: controlledRange, onRangeChange, dates: controlledDates, onDatesChange, data: controlledData, loading: controlledLoading }: { compact?: boolean; creditsSpent?: number } & ControlledProps) {
     const locale = useConsolePreferences((state) => state.locale);
     const token = useUserStore((state) => state.token);
-    const [range, setRange] = useState<TokenUsageRange>("today");
-    const [dates, setDates] = useState<[Dayjs, Dayjs] | null>(null);
-    const [data, setData] = useState<TokenUsage | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [innerRange, setInnerRange] = useState<TokenUsageRange>("today");
+    const [innerDates, setInnerDates] = useState<[Dayjs, Dayjs] | null>(null);
+    const [innerData, setInnerData] = useState<TokenUsage | null>(null);
+    const [innerLoading, setInnerLoading] = useState(false);
+    const controlled = controlledRange !== undefined;
+    const range = controlledRange ?? innerRange;
+    const dates = controlledDates ?? innerDates;
+    const data = controlledData !== undefined ? controlledData : innerData;
+    const loading = controlledLoading ?? innerLoading;
+    const setRange = (value: TokenUsageRange) => { if (onRangeChange) onRangeChange(value); setInnerRange(value); };
+    const setDates = (value: [Dayjs, Dayjs] | null) => { if (onDatesChange) onDatesChange(value); setInnerDates(value); };
 
     useEffect(() => {
-        if (!token) return;
+        if (controlled || !token) return;
         let alive = true;
-        setLoading(true);
+        setInnerLoading(true);
         fetchTokenUsage(token, range, dates?.[0].format("YYYY-MM-DD"), dates?.[1].format("YYYY-MM-DD"))
-            .then((result) => { if (alive) setData(result); })
-            .catch(() => { if (alive) setData(null); })
-            .finally(() => { if (alive) setLoading(false); });
+            .then((result) => { if (alive) setInnerData(result); })
+            .catch(() => { if (alive) setInnerData(null); })
+            .finally(() => { if (alive) setInnerLoading(false); });
         return () => { alive = false; };
     }, [token, range, dates]);
 
@@ -112,7 +128,7 @@ export function TokenStatsPanel({ compact = false, creditsSpent }: { compact?: b
                             {card.label}
                         </div>
                         {loading && !data ? <Skeleton active paragraph={false} className="mt-2" /> : (
-                            <div className="mt-2 text-2xl font-semibold tabular-nums">{card.value}</div>
+                            <div className="mt-2 text-2xl font-semibold tabular-nums"><RollingTotal value={Number(String(card.value).replace(/[^0-9.]/g, "")) || 0} /></div>
                         )}
                         <div className="mt-1 text-xs text-muted-foreground">{card.hint}</div>
                     </div>
