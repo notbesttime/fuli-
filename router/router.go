@@ -49,6 +49,7 @@ func New() *gin.Engine {
 	v1.GET("/redeem-records", gin.WrapF(handler.RedeemRecords))
 	v1.GET("/credit-logs", gin.WrapF(handler.UserCreditLogs))
 	v1.GET("/dashboard/overview", gin.WrapF(handler.UserDashboardOverview))
+	v1.GET("/dashboard/token-usage", gin.WrapF(handler.UserTokenUsage))
 	v1.GET("/user-preferences", gin.WrapF(handler.UserPreferences))
 	v1.PUT("/user-preferences", gin.WrapF(handler.UpdateUserPreferences))
 	v1.POST("/images/generations", gin.WrapF(handler.AIImagesGenerations))

@@ -3,10 +3,12 @@ package model
 // ModelMetricEvent 单次调用的指标事件，用于模型广场的状态/延迟/吞吐展示。
 type ModelMetricEvent struct {
 	ID            string `json:"id" gorm:"primaryKey"`
+	UserID        string `json:"userId" gorm:"size:64;index"`
 	Model         string `json:"model" gorm:"size:191;index"`
 	Status        int    `json:"status"`
 	DurationMs    int64  `json:"durationMs"`
 	ResponseChars int    `json:"responseChars"`
+	InputTokens   int    `json:"inputTokens"`
 	OutputTokens  int    `json:"outputTokens"`
 	CacheTokens   int    `json:"cacheTokens"`
 	CreatedAt     string `json:"createdAt" gorm:"index"`

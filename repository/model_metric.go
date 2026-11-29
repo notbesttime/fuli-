@@ -14,22 +14,25 @@ func InsertModelMetricEvent(event model.ModelMetricEvent) error {
 	return db.Create(&event).Error
 }
 
-// UpdateLatestModelMetricTokens 回填最近一次同模型事件的 token 数（token 计费在响应后才拿到 usage）。
-func UpdateLatestModelMetricTokens(modelName string, outputTokens, cacheTokens int) error {
+// UpdateLatestModelMetricTokens 回填最近一次同用户同模型事件的 token 数。
+func UpdateLatestModelMetricTokens(userID, modelName string, inputTokens, outputTokens, cacheTokens int) error {
 	db, err := DB()
 	if err != nil {
 		return err
 	}
 	var latest model.ModelMetricEvent
-	if err := db.Where("model = ? AND created_at >= ?", modelName, time.Now().Add(-2*time.Minute).UTC().Format(time.RFC3339)).
-		Order("created_at desc").First(&latest).Error; err != nil {
+	query := db.Where("model = ? AND created_at >= ?", modelName, time.Now().Add(-2*time.Minute).UTC().Format(time.RFC3339))
+	if userID != "" {
+		query = query.Where("user_id = ?", userID)
+	}
+	if err := query.Order("created_at desc").First(&latest).Error; err != nil {
 		return err
 	}
 	return db.Model(&model.ModelMetricEvent{}).Where("id = ?", latest.ID).
-		Updates(map[string]any{"output_tokens": outputTokens, "cache_tokens": cacheTokens}).Error
+		Updates(map[string]any{"input_tokens": inputTokens, "output_tokens": outputTokens, "cache_tokens": cacheTokens}).Error
 }
 
-// AggregateModelMetrics 聚合窗口内的指标。
+// AggregateModelMetrics 聚合窗口内的指标（全站）。
 func AggregateModelMetrics(since string) ([]model.ModelMetricAggregate, error) {
 	db, err := DB()
 	if err != nil {
@@ -42,4 +45,28 @@ func AggregateModelMetrics(since string) ([]model.ModelMetricAggregate, error) {
 		Group("model").
 		Scan(&rows).Error
 	return rows, err
+}
+
+// UserTokenAggregate 单个用户在时间范围内的 token 汇总。
+type UserTokenAggregate struct {
+	Calls         int64 `json:"calls"`
+	InputTokens   int64 `json:"inputTokens"`
+	OutputTokens  int64 `json:"outputTokens"`
+	CacheTokens   int64 `json:"cacheTokens"`
+	TotalDuration int64 `json:"totalDurationMs"`
+}
+
+// AggregateUserTokenUsage 统计某用户在 [since, until) 内的调用与 token 用量。
+func AggregateUserTokenUsage(userID, since, until string) (UserTokenAggregate, error) {
+	db, err := DB()
+	if err != nil {
+		return UserTokenAggregate{}, err
+	}
+	result := UserTokenAggregate{}
+	query := db.Model(&model.ModelMetricEvent{}).Where("created_at >= ? AND created_at < ?", since, until)
+	if userID != "" {
+		query = query.Where("user_id = ?", userID)
+	}
+	err = query.Select("COUNT(*) as calls, COALESCE(SUM(input_tokens),0) as input_tokens, COALESCE(SUM(output_tokens),0) as output_tokens, COALESCE(SUM(cache_tokens),0) as cache_tokens, COALESCE(SUM(duration_ms),0) as total_duration").Scan(&result).Error
+	return result, err
 }

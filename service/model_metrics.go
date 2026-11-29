@@ -22,13 +22,14 @@ type ModelMetricSample struct {
 }
 
 // RecordModelMetric 记录一次调用（落库，重启不丢）。
-func RecordModelMetric(modelName string, status int, durationMs int64, responseChars int) {
+func RecordModelMetric(userID, modelName string, status int, durationMs int64, responseChars int) {
 	name := strings.TrimSpace(modelName)
 	if name == "" {
 		return
 	}
 	event := model.ModelMetricEvent{
 		ID:            uuid.NewString(),
+		UserID:        userID,
 		Model:         name,
 		Status:        status,
 		DurationMs:    durationMs,
@@ -41,11 +42,11 @@ func RecordModelMetric(modelName string, status int, durationMs int64, responseC
 }
 
 // RecordModelTokenUsage 回填最近一次调用的真实 token 数，用于精确吞吐。
-func RecordModelTokenUsage(modelName string, outputTokens, cacheTokens int) {
-	if outputTokens <= 0 && cacheTokens <= 0 {
+func RecordModelTokenUsage(userID, modelName string, inputTokens, outputTokens, cacheTokens int) {
+	if inputTokens <= 0 && outputTokens <= 0 && cacheTokens <= 0 {
 		return
 	}
-	if err := repository.UpdateLatestModelMetricTokens(strings.TrimSpace(modelName), outputTokens, cacheTokens); err != nil {
+	if err := repository.UpdateLatestModelMetricTokens(userID, strings.TrimSpace(modelName), inputTokens, outputTokens, cacheTokens); err != nil {
 		log.Printf("record model tokens failed: model=%s err=%v", modelName, err)
 	}
 }

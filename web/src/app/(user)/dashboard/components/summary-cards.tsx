@@ -18,6 +18,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { useUserStore } from "@/stores/use-user-store";
 import { StatCard } from "./stat-card";
+import { TokenStatsPanel } from "./token-stats-panel";
 
 export function SummaryCards({ data, loading }: { data: CreditOverview | null; loading: boolean }) {
     const { token } = theme.useToken();
@@ -42,6 +43,7 @@ export function SummaryCards({ data, loading }: { data: CreditOverview | null; l
             <div className="grid xl:grid-cols-[minmax(0,1fr)_17rem]">
                 <div className="flex flex-col gap-5 p-4 sm:p-5">
                     <div><h2 className="text-base font-semibold">{zh ? "用量概览" : "Usage at a glance"}</h2><p className="mt-1 text-sm text-muted-foreground">{zh ? "监控余额、用量和请求量" : "Monitor balance, usage and request volume"}</p></div>
+                    <TokenStatsPanel compact />
                     <div className="grid gap-3 sm:grid-cols-3">
                         {items.map((item) => (
                             <div key={item.title} className="rounded-xl border bg-background/60 p-4">

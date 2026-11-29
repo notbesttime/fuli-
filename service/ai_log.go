@@ -92,7 +92,7 @@ func SaveAICallLog(input AICallLogInput) {
 	if err := appendAICallLog(item); err != nil {
 		log.Printf("write ai call log failed err=%v", err)
 	}
-	RecordModelMetric(item.Model, item.Status, item.DurationMs, len(item.ResponseBody))
+	RecordModelMetric(item.UserID, item.Model, item.Status, item.DurationMs, len(item.ResponseBody))
 }
 
 func ListAICallLogs(q model.Query) (model.AICallLogList, error) {

@@ -16,6 +16,7 @@ import type { CreditOverview } from "@/services/api/credits";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { creditChartSpecs } from "./chart-specs";
+import { TokenStatsPanel } from "./token-stats-panel";
 
 const VChart = dynamic(() => import("@visactor/react-vchart").then((module) => module.VChart), { ssr: false, loading: () => <Skeleton active paragraph={{ rows: 6 }} /> });
 const option = { autoFit: true, mode: "desktop-browser" as const };
@@ -36,6 +37,7 @@ export function AnalyticsCharts({ data, loading }: { data: CreditOverview | null
 
     return (
         <section className="space-y-5" aria-label={zh ? "数据看板" : "Analytics"}>
+            <TokenStatsPanel creditsSpent={data?.totalSpent} />
             <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{zh ? "消耗与调用趋势、模型占比和排行" : "Usage trends, model distribution and rankings"}</p><Segmented value={metric} onChange={(value) => setMetric(value as typeof metric)} options={[{ label: zh ? "算力消耗" : "Credits used", value: "spent" }, { label: zh ? "调用次数" : "Billed calls", value: "calls" }]} /></div>
             <div className="grid gap-3 sm:grid-cols-3">
                 {[{ label: zh ? "近 7 日消耗" : "7-day usage", value: format(totalSpent), unit: zh ? "算力点" : "credits" }, { label: zh ? "近 7 日调用" : "7-day calls", value: format(totalCalls), unit: zh ? "次" : "calls" }, { label: zh ? "近 30 日使用模型" : "Models used in 30 days", value: format(models.length), unit: zh ? "个" : "models" }].map((item) => <div key={item.label} className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">{item.label}</p>{loading && !data ? <Skeleton active paragraph={false} /> : <p className="mt-3 flex items-baseline gap-2"><span className="text-2xl font-semibold tabular-nums">{data ? item.value : "—"}</span><span className="text-xs text-muted-foreground">{item.unit}</span></p>}</div>)}
