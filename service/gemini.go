@@ -26,7 +26,7 @@ func GeminiOperationPath(operation string) string {
 }
 
 func BuildGeminiChannelURL(channel model.ModelChannel, path string) string {
-	baseURL := strings.TrimRight(strings.TrimSpace(channel.BaseURL), "/")
+	baseURL := strings.TrimRight(FirstChannelBaseURL(channel.BaseURL), "/")
 	if strings.HasSuffix(strings.ToLower(baseURL), "/v1beta") {
 		baseURL = baseURL[:len(baseURL)-len("/v1beta")]
 	}

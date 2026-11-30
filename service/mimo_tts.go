@@ -35,6 +35,6 @@ func IsMiMoTTSModelName(modelName string) bool {
 
 func IsMiMoChannel(channel model.ModelChannel) bool {
 	protocol := strings.ToLower(strings.TrimSpace(channel.Protocol))
-	baseURL := strings.ToLower(strings.TrimSpace(channel.BaseURL))
+	baseURL := strings.ToLower(FirstChannelBaseURL(channel.BaseURL))
 	return protocol == ModelChannelProtocolMiMo || strings.Contains(baseURL, "xiaomimimo.com")
 }

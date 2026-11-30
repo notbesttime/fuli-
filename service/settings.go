@@ -903,7 +903,7 @@ func buildOpenAIModelChannelURL(channel model.ModelChannel, path string) string 
 }
 
 func normalizeModelChannelBaseURL(baseURL string) string {
-	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	baseURL = FirstChannelBaseURL(baseURL)
 	parsed, err := url.Parse(baseURL)
 	if err == nil && parsed.Scheme != "" && parsed.Host != "" {
 		path := strings.TrimRight(parsed.Path, "/")

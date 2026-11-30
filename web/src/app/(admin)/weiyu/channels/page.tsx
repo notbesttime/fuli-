@@ -174,7 +174,11 @@ export default function AdminChannelsPage() {
             title: "接口地址",
             dataIndex: ["channel", "baseUrl"],
             width: 220,
-            render: (_, row) => <Typography.Text type="secondary" copyable={{ text: row.channel.baseUrl }} ellipsis style={{ maxWidth: 200 }}>{row.channel.baseUrl || "-"}</Typography.Text>,
+            render: (_, row) => {
+                const urls = (row.channel.baseUrl || "").split(/[\n,;|\s]+/).map((item) => item.trim()).filter(Boolean);
+                const text = urls.length ? `${urls[0]}${urls.length > 1 ? `（+${urls.length - 1} 个）` : ""}` : "-";
+                return <Typography.Text type="secondary" copyable={{ text: row.channel.baseUrl }} ellipsis style={{ maxWidth: 200 }} title={row.channel.baseUrl}>{text}</Typography.Text>;
+            },
         },
         {
             title: "模型",
@@ -428,8 +432,13 @@ export default function AdminChannelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={24}>
-                            <Form.Item name="baseUrl" label="接口地址" rules={[{ required: true, message: "请输入接口地址" }]}>
-                                <Input placeholder="https://api.example.com" />
+                            <Form.Item
+                                name="baseUrl"
+                                label="接口地址（支持多地址池）"
+                                rules={[{ required: true, message: "请输入接口地址" }]}
+                                extra="多个地址一行一个（也支持逗号 / 分号分隔），系统轮询使用；某个地址失败会自动换下一个地址。只有一个地址时照常填写即可。"
+                            >
+                                <Input.TextArea autoSize={{ minRows: 1, maxRows: 5 }} placeholder={"https://api.example.com\nhttps://api-backup.example.com"} spellCheck={false} />
                             </Form.Item>
                         </Col>
                         <Col span={24}>

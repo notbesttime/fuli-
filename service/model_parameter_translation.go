@@ -567,7 +567,7 @@ func (translation *ParameterTranslation) request(ctx context.Context, query bool
 		return nil, "", err
 	}
 	if !parsed.IsAbs() {
-		base, baseErr := url.Parse(translation.channel.BaseURL)
+		base, baseErr := url.Parse(FirstChannelBaseURL(translation.channel.BaseURL))
 		if baseErr != nil {
 			return nil, "", baseErr
 		}

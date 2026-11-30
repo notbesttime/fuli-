@@ -202,6 +202,8 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if limit := service.ChannelRetryLimit() + 1; len(candidates) > limit {
 			candidates = candidates[:limit]
 		}
+		// 一个渠道配置多个接口地址时，展开成多个候选，失败可按顺序切换地址。
+		candidates = service.ExpandChannelBaseURLs(candidates)
 	}
 	setting := service.ChannelHealthSetting()
 	requestBody := summarizeAIRequest(body, contentType)
@@ -218,6 +220,7 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 	for index := 0; index < len(candidates); index++ {
 		attemptChannel := candidates[index]
 		lastCandidate := index == len(candidates)-1
+		nextSameChannel := !lastCandidate && candidates[index+1].ID == attemptChannel.ID
 		prepared, _, prepareErr := prepareAIProtocolRequest(aiProtocolRequest{
 			mode: aiProtocolProxyRequest, body: body, contentType: contentType, modelName: modelName,
 			channel: attemptChannel, endpoint: path, path: resolveAIProxyPath(attemptChannel, modelName, path),
@@ -266,7 +269,7 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if doErr != nil {
 			service.ReportChannelFailure(attemptChannel.ID, 0, doErr.Error())
 			log.Printf("AI proxy request failed: url=%s channel=%s err=%v", request.URL.String(), attemptChannel.Name, doErr)
-			if !lastCandidate && shouldRetryAIChannel(0, setting) {
+			if !lastCandidate && (shouldRetryAIChannel(0, setting) || (nextSameChannel && shouldRetrySameChannelURL(0))) {
 				retryContext := logContext
 				retryContext.Credits = 0
 				saveAIProxyLog(retryContext, 0, "", doErr.Error())
@@ -293,7 +296,7 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 				continue
 			}
 			log.Printf("AI upstream error: url=%s channel=%s status=%d body=%s", request.URL.String(), attemptChannel.Name, response.StatusCode, strings.TrimSpace(string(payload)))
-			if !lastCandidate && shouldRetryAIChannel(response.StatusCode, setting) {
+			if !lastCandidate && (shouldRetryAIChannel(response.StatusCode, setting) || (nextSameChannel && shouldRetrySameChannelURL(response.StatusCode))) {
 				retryContext := logContext
 				retryContext.Credits = 0
 				saveAIProxyLog(retryContext, response.StatusCode, string(payload), strings.TrimSpace(string(payload)))
@@ -322,6 +325,15 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	refundCredits()
 	Fail(w, "AI 接口请求失败")
+}
+
+// shouldRetrySameChannelURL 判断是否值得换同一渠道的下一个地址（多 URL 池）。
+func shouldRetrySameChannelURL(status int) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusTooManyRequests:
+		return true
+	}
+	return status >= http.StatusInternalServerError || status == 0
 }
 
 // shouldRetryAIChannel 判断某个状态码是否值得换号重试。

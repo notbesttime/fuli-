@@ -69,7 +69,7 @@ func AutoDLModelKind(modelName string) string {
 }
 
 func BuildAutoDLURL(baseURL string, path string) string {
-	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + path
+	return strings.TrimRight(FirstChannelBaseURL(baseURL), "/") + path
 }
 
 func AutoDLTaskPath(id string, poll bool) string {
