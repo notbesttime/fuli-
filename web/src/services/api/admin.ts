@@ -577,6 +577,21 @@ export async function testChannelModel(token: string, payload: AdminChannelActio
     return apiPost<string>("/api/admin/settings/channel-test", payload, token);
 }
 
+export type AdminChannelKeyStatus = {
+    label: string;
+    masked: string;
+    available: boolean;
+    cooldownRemainSec: number;
+    uses: number;
+    failures: number;
+    lastStatus: number;
+    lastFailAt: string;
+};
+
+export async function fetchChannelKeyPool(token: string) {
+    return apiGet<Record<string, AdminChannelKeyStatus[]>>("/api/admin/channel-key-pool", undefined, token);
+}
+
 export async function fetchChannelHealth(token: string) {
     return apiGet<AdminChannelHealthInfo[]>("/api/admin/channel-health", undefined, token);
 }

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 
-import { fetchAdminSettings, fetchChannelHealth, fetchChannelModels, restoreChannelHealth, saveAdminSettings, testChannelModel, type AdminChannelHealthInfo, type AdminModelChannel } from "@/services/api/admin";
+import { fetchAdminSettings, fetchChannelHealth, fetchChannelKeyPool, fetchChannelModels, restoreChannelHealth, saveAdminSettings, testChannelModel, type AdminChannelHealthInfo, type AdminModelChannel } from "@/services/api/admin";
 import { useUserStore } from "@/stores/use-user-store";
 
 export function useAdminChannels() {
@@ -14,6 +14,7 @@ export function useAdminChannels() {
     const clearSession = useUserStore((state) => state.clearSession);
 
     const settingsQuery = useQuery({ queryKey: ["admin", "settings", token], queryFn: () => fetchAdminSettings(token), enabled: Boolean(token), retry: false });
+    const keyPoolQuery = useQuery({ queryKey: ["admin", "channel-key-pool", token], queryFn: () => fetchChannelKeyPool(token), enabled: Boolean(token), refetchInterval: 15000 });
     const healthQuery = useQuery({ queryKey: ["admin", "channel-health", token], queryFn: () => fetchChannelHealth(token), enabled: Boolean(token), retry: false });
 
     const settings = settingsQuery.data;
@@ -23,6 +24,8 @@ export function useAdminChannels() {
         (healthQuery.data || []).forEach((item) => map.set(item.id, item));
         return map;
     }, [healthQuery.data]);
+
+    const keyPoolMap = useMemo(() => new Map(Object.entries(keyPoolQuery.data || {})), [keyPoolQuery.data]);
 
     const saveMutation = useMutation({
         mutationFn: (nextChannels: AdminModelChannel[]) => {
@@ -74,11 +77,12 @@ export function useAdminChannels() {
         channels,
         groups: settings?.public.modelChannel.pricing.groups || [],
         healthMap,
+        keyPoolMap,
         isLoading: settingsQuery.isFetching,
         isSaving: saveMutation.isPending,
         error: settingsQuery.error,
         refresh: async () => {
-            await Promise.all([settingsQuery.refetch(), healthQuery.refetch()]);
+            await Promise.all([settingsQuery.refetch(), healthQuery.refetch(), keyPoolQuery.refetch()]);
         },
         createChannel,
         updateChannel,

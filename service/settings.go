@@ -841,7 +841,8 @@ func channelFailoverCandidates(configured []model.ModelChannel, selected model.M
 		if channel.ID == selected.ID {
 			continue
 		}
-		if channel.Protocol != selected.Protocol || normalizeModelChannelBaseURL(channel.BaseURL) != normalizeModelChannelBaseURL(selected.BaseURL) {
+		// 号池：同协议 + 同模型即可互备（允许不同 URL / 不同 Key）
+		if channel.Protocol != selected.Protocol {
 			continue
 		}
 		pool = append(pool, channel)

@@ -6,16 +6,35 @@ import (
 	"time"
 
 	"github.com/tigerowo/infinite-canvas/model"
+	"github.com/tigerowo/infinite-canvas/repository"
 )
 
 // Key 池：一个渠道可配置多个 API Key（逗号 / 换行 / 分号分隔），按轮询使用；
 // 某个 Key 失败（401/402/403/429）时只冷却该 Key，不影响同渠道其它 Key。
 
+type keyStat struct {
+	Uses       int64
+	Failures   int64
+	LastStatus int
+	LastFailAt time.Time
+}
+
 var (
 	keyPoolMu        sync.Mutex
 	keyRoundRobin    = map[string]uint64{}
 	keyCooldownUntil = map[string]time.Time{}
+	keyStats         = map[string]*keyStat{}
 )
+
+func keyStatFor(channelID, key string) *keyStat {
+	bucket := channelID + "\x00" + key
+	if stat, ok := keyStats[bucket]; ok {
+		return stat
+	}
+	stat := &keyStat{}
+	keyStats[bucket] = stat
+	return stat
+}
 
 // ChannelAPIKeys 解析渠道配置里的多个 Key。
 func ChannelAPIKeys(channel model.ModelChannel) []string {
@@ -55,6 +74,7 @@ func PickChannelAPIKey(channel model.ModelChannel) string {
 			continue
 		}
 		keyRoundRobin[channel.ID] = index + 1
+		keyStatFor(channel.ID, key).Uses++
 		return key
 	}
 	// 全部冷却：仍返回轮询到的那个，避免整渠道不可用
@@ -83,24 +103,55 @@ func MarkChannelAPIKeyFailed(channelID, apiKey string, status int) {
 	keyPoolMu.Lock()
 	defer keyPoolMu.Unlock()
 	keyCooldownUntil[channelID+"\x00"+key] = time.Now().Add(cooldown)
+	stat := keyStatFor(channelID, key)
+	stat.Failures++
+	stat.LastStatus = status
+	stat.LastFailAt = time.Now()
 }
 
-// ChannelKeyPoolSnapshot 返回渠道内每个 Key 的剩余冷却秒数（0 表示可用），供后台展示。
-func ChannelKeyPoolSnapshot(channel model.ModelChannel) map[string]float64 {
+// KeyStatus 单把 Key 的运行状态。
+type KeyStatus struct {
+	Label             string  `json:"label"`
+	Masked            string  `json:"masked"`
+	Available         bool    `json:"available"`
+	CooldownRemainSec float64 `json:"cooldownRemainSec"`
+	Uses              int64   `json:"uses"`
+	Failures          int64   `json:"failures"`
+	LastStatus        int     `json:"lastStatus"`
+	LastFailAt        string  `json:"lastFailAt"`
+}
+
+// ChannelKeyPoolStatus 返回渠道内每个 Key 的状态，供后台展示。
+func ChannelKeyPoolStatus(channel model.ModelChannel) []KeyStatus {
 	keys := ChannelAPIKeys(channel)
-	result := make(map[string]float64, len(keys))
+	result := make([]KeyStatus, 0, len(keys))
 	keyPoolMu.Lock()
 	defer keyPoolMu.Unlock()
 	now := time.Now()
 	for index, key := range keys {
-		label := "key#" + itoa(index+1)
+		status := KeyStatus{Label: "key#" + itoa(index+1), Masked: maskAPIKey(key), Available: true}
 		if until, ok := keyCooldownUntil[channel.ID+"\x00"+key]; ok && now.Before(until) {
-			result[label] = until.Sub(now).Seconds()
-			continue
+			status.Available = false
+			status.CooldownRemainSec = until.Sub(now).Seconds()
 		}
-		result[label] = 0
+		if stat, ok := keyStats[channel.ID+"\x00"+key]; ok {
+			status.Uses = stat.Uses
+			status.Failures = stat.Failures
+			status.LastStatus = stat.LastStatus
+			if !stat.LastFailAt.IsZero() {
+				status.LastFailAt = stat.LastFailAt.Format(time.RFC3339)
+			}
+		}
+		result = append(result, status)
 	}
 	return result
+}
+
+func maskAPIKey(key string) string {
+	if len(key) <= 8 {
+		return "****"
+	}
+	return key[:6] + "****" + key[len(key)-4:]
 }
 
 func normalizeAPIKeyValue(raw string) string {
@@ -147,4 +198,21 @@ func ChannelHasAvailableKey(channel model.ModelChannel) bool {
 		return true
 	}
 	return false
+}
+
+// ChannelKeyPoolAll 返回所有渠道的 Key 池状态。
+func ChannelKeyPoolAll() (map[string][]KeyStatus, error) {
+	settings, err := repository.GetSettings()
+	if err != nil {
+		return nil, err
+	}
+	channels := normalizePrivateSetting(settings.Private).Channels
+	result := make(map[string][]KeyStatus)
+	for _, channel := range channels {
+		if len(ChannelAPIKeys(channel)) == 0 {
+			continue
+		}
+		result[channel.ID] = ChannelKeyPoolStatus(channel)
+	}
+	return result, nil
 }

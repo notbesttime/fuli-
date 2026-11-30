@@ -2,7 +2,7 @@
 
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
-import { Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Popover, Row, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
 
@@ -46,7 +46,7 @@ function healthTag(info: AdminChannelHealthInfo | undefined) {
 }
 
 export default function AdminChannelsPage() {
-    const { channels, groups, healthMap, isLoading, isSaving, createChannel, updateChannel, toggleChannel, setChannelsEnabled, removeChannels, testChannel, fetchModels, restoreHealth, refresh } = useAdminChannels();
+    const { channels, groups, healthMap, keyPoolMap, isLoading, isSaving, createChannel, updateChannel, toggleChannel, setChannelsEnabled, removeChannels, testChannel, fetchModels, restoreHealth, refresh } = useAdminChannels();
     const [form] = Form.useForm<ChannelFormValues>();
     const protocolValue = Form.useWatch("protocol", form);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -188,6 +188,40 @@ export default function AdminChannelsPage() {
                         <Tag>{models.length} 个</Tag>
                         <Typography.Text type="secondary" style={{ fontSize: 12 }} ellipsis>{models.slice(0, 2).join(", ")}{models.length > 2 ? "…" : ""}</Typography.Text>
                     </Tooltip>
+                );
+            },
+        },
+        {
+            title: "Key 池",
+            key: "keyPool",
+            width: 150,
+            render: (_, row) => {
+                const channelId = row.channel.id;
+                const keys = channelId ? keyPoolMap.get(channelId) || [] : [];
+                if (!keys.length) return <Typography.Text type="secondary">-</Typography.Text>;
+                const available = keys.filter((key) => key.available).length;
+                return (
+                    <Popover
+                        trigger="click"
+                        placement="bottomLeft"
+                        content={
+                            <div className="w-80 space-y-1.5">
+                                {keys.map((key) => (
+                                    <div key={key.label} className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="font-mono">{key.label} {key.masked}</span>
+                                        <span>
+                                            {key.available ? <Tag color="green">可用</Tag> : <Tag color="red">冷却 {Math.ceil(key.cooldownRemainSec)}s</Tag>}
+                                        </span>
+                                        <span className="text-stone-500">用 {key.uses} / 失 {key.failures}{key.lastStatus ? " · " + keyStatusLabel(key.lastStatus) : ""}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        }
+                    >
+                        <Tag color={available === keys.length ? "green" : available > 0 ? "orange" : "red"}>
+                            {keys.length} Key · {available} 可用
+                        </Tag>
+                    </Popover>
                 );
             },
         },
@@ -505,4 +539,14 @@ function formToChannel(values: ChannelFormValues): Partial<AdminModelChannel> {
         enabled: values.enabled !== false,
         remark: values.remark || "",
     };
+}
+
+function keyStatusLabel(status: number) {
+    switch (status) {
+        case 401: return "密钥失效";
+        case 402: return "余额不足";
+        case 403: return "封禁";
+        case 429: return "限流";
+        default: return String(status);
+    }
 }
