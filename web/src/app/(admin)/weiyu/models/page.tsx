@@ -1,9 +1,9 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, SyncOutlined, UndoOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
 import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Tabs, Tag, theme, Tooltip, Typography } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminBillingMode, AdminModelCost, AdminModelGroup } from "@/services/api/admin";
 import { useAdminModels } from "./use-admin-models";
@@ -29,17 +29,83 @@ export default function AdminModelsPage() {
     const [rateDraft, setRateDraft] = useState<number>(creditRate);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+    const [rows, setRows] = useState<AdminModelCost[]>(costs);
+    const [history, setHistory] = useState<AdminModelCost[][]>([]);
+    const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+    const pendingRef = useRef<AdminModelCost[] | null>(null);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const saveFnRef = useRef(saveCosts);
+    const undoRef = useRef<() => void>(() => {});
     const { token } = theme.useToken();
 
     useEffect(() => setRateDraft(creditRate), [creditRate]);
     useEffect(() => {
+        if (pendingRef.current) return;
+        setRows(costs);
+    }, [costs]);
+    saveFnRef.current = saveCosts;
+    useEffect(
+        () => () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            const payload = pendingRef.current;
+            if (payload) {
+                pendingRef.current = null;
+                void saveFnRef.current(payload);
+            }
+        },
+        [],
+    );
+    useEffect(() => {
         defaultForm.setFieldsValue({ ...defaults, availableModels });
     }, [availableModels, defaultForm, defaults]);
 
-    const costRowKey = (index: number) => String(index);
+    const flushSave = async () => {
+        const payload = pendingRef.current;
+        if (!payload) return;
+        pendingRef.current = null;
+        setSaveState("saving");
+        try {
+            await saveCosts(payload);
+            setSaveState("saved");
+            setTimeout(() => setSaveState((state) => (state === "saved" ? "idle" : state)), 1500);
+        } catch {
+            setSaveState("idle");
+        }
+    };
+
+    const commitOrder = (next: AdminModelCost[], record = true) => {
+        setRows(next);
+        if (record) {
+            setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
+            setSelectedCostKeys([]);
+        }
+        pendingRef.current = next.map((item, position) => ({ ...item, order: position + 1 }));
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => void flushSave(), 600);
+    };
+
+    const undo = () => {
+        if (!history.length) return;
+        const previous = history[history.length - 1];
+        setHistory(history.slice(0, -1));
+        commitOrder(previous, false);
+    };
+
+    undoRef.current = undo;
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+            const target = event.target as HTMLElement | null;
+            if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+            event.preventDefault();
+            undoRef.current();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
 
     const openCostEditor = (index: number | null) => {
-        const cost = index === null ? null : costs[index];
+        const cost = index === null ? null : rows[index];
         costForm.setFieldsValue({
             model: cost?.model || "",
             resolution: cost?.resolution || "",
@@ -76,23 +142,27 @@ export default function AdminModelsPage() {
             outputPrice: Math.max(0, Number(values.outputPrice) || 0),
             cachePrice: Math.max(0, Number(values.cachePrice) || 0),
         };
-        const list = costEditing?.index === null || costEditing?.index === undefined ? [...costs, next] : costs.map((item, index) => (index === costEditing.index ? next : item));
-        await saveCosts(list);
+        const list = costEditing?.index === null || costEditing?.index === undefined ? [...rows, next] : rows.map((item, index) => (index === costEditing.index ? next : item));
+        setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
+        await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
         setCostEditing(null);
     };
 
     const removeCosts = async (indices: number[]) => {
         const removeSet = new Set(indices);
-        await saveCosts(costs.filter((_, index) => !removeSet.has(index)));
+        const next = rows.filter((_, index) => !removeSet.has(index));
+        setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
+        setRows(next);
+        await saveCosts(next.map((item, position) => ({ ...item, order: position + 1 })));
         setSelectedCostKeys([]);
     };
 
-    const moveCostTo = async (from: number, to: number) => {
-        if (from === to || from < 0 || to < 0 || from >= costs.length || to >= costs.length) return;
-        const list = [...costs];
+    const moveCostTo = (from: number, to: number) => {
+        if (from === to || from < 0 || to < 0 || from >= rows.length || to >= rows.length) return;
+        const list = [...rows];
         const [moved] = list.splice(from, 1);
         list.splice(to, 0, moved);
-        await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
+        commitOrder(list);
     };
 
     const openGroupEditor = (index: number | null) => {
@@ -200,9 +270,20 @@ export default function AdminModelsPage() {
 
     const costTab = (
         <Flex vertical gap={12}>
-            <Typography.Text type="secondary">
-                单价（{currency}）是计费基准，算力点 = 单价 ÷ 汇率 × 调用组倍率。单价留空（0）时可单独填算力点，此时按算力点计费。顺序直接按住行上下拖拽调整，松手即保存。
-            </Typography.Text>
+            <Flex justify="space-between" align="center" gap={12} wrap>
+                <Typography.Text type="secondary">
+                    单价（{currency}）是计费基准，算力点 = 单价 ÷ 汇率 × 调用组倍率。单价留空（0）时可单独填算力点，此时按算力点计费。顺序按住行上下拖拽即可，松手后台自动保存，无需等待。
+                </Typography.Text>
+                <Space size={8}>
+                    {saveState === "saving" ? <Typography.Text type="warning" style={{ fontSize: 12 }}>保存中…</Typography.Text> : null}
+                    {saveState === "saved" ? <Typography.Text type="success" style={{ fontSize: 12 }}>已保存</Typography.Text> : null}
+                    <Tooltip title="返回上一步配置（Ctrl+Z），最多 10 步">
+                        <Button size="small" icon={<UndoOutlined />} onClick={undo} disabled={!history.length}>
+                            返回{history.length ? `（${history.length}）` : ""}
+                        </Button>
+                    </Tooltip>
+                </Space>
+            </Flex>
             {selectedCostIndices.length ? (
                 <Flex gap={8} align="center">
                     <Typography.Text type="secondary">已选 {selectedCostIndices.length} 项</Typography.Text>
@@ -215,10 +296,10 @@ export default function AdminModelsPage() {
                 </Flex>
             ) : null}
             <ProTable<AdminModelCost>
-                rowKey={(item) => String(costs.indexOf(item))}
+                rowKey={(item) => String(rows.indexOf(item))}
                 columns={costColumns}
-                dataSource={costs}
-                loading={isLoading || isSaving}
+                dataSource={rows}
+                loading={isLoading}
                 search={false}
                 defaultSize="small"
                 tableLayout="fixed"
@@ -250,7 +331,7 @@ export default function AdminModelsPage() {
                 headerTitle={
                     <Space>
                         <Typography.Text strong>模型价格</Typography.Text>
-                        <Tag>{costs.length} 条</Tag>
+                        <Tag>{rows.length} 条</Tag>
                         <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => openCostEditor(null)}>
                             新增模型价格
                         </Button>

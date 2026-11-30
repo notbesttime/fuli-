@@ -17,7 +17,7 @@ export function useAdminModels() {
     const settingsQuery = useQuery({ queryKey: ["admin", "settings", token], queryFn: () => fetchAdminSettings(token), enabled: Boolean(token), retry: false });
     const settings = settingsQuery.data;
     const modelChannel = settings?.public.modelChannel;
-    const costs = modelChannel?.modelCosts || [];
+    const costs = useMemo(() => modelChannel?.modelCosts || [], [modelChannel]);
     const pricing = modelChannel?.pricing;
     const groups = pricing?.groups || [];
     const creditRate = pricing?.creditRate || 1;
