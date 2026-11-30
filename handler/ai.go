@@ -214,7 +214,9 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 			}
 		}
 	}
-	for index, attemptChannel := range candidates {
+	keyRetries := 0
+	for index := 0; index < len(candidates); index++ {
+		attemptChannel := candidates[index]
 		lastCandidate := index == len(candidates)-1
 		prepared, _, prepareErr := prepareAIProtocolRequest(aiProtocolRequest{
 			mode: aiProtocolProxyRequest, body: body, contentType: contentType, modelName: modelName,
@@ -278,7 +280,18 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if response.StatusCode >= http.StatusBadRequest {
 			payload, _ := io.ReadAll(io.LimitReader(response.Body, 256*1024))
 			response.Body.Close()
-			service.ReportChannelFailure(attemptChannel.ID, response.StatusCode, string(payload))
+			multiKey := len(service.ChannelAPIKeys(attemptChannel)) > 1
+			if !(multiKey && service.IsKeyPoolError(response.StatusCode)) {
+				service.ReportChannelFailure(attemptChannel.ID, response.StatusCode, string(payload))
+			}
+			// Key 池：只冷却出问题的这个 Key
+			service.MarkChannelAPIKeyFailed(attemptChannel.ID, request.Header.Get("Authorization"), response.StatusCode)
+			if service.IsKeyPoolError(response.StatusCode) && service.ChannelHasAvailableKey(attemptChannel) && keyRetries < 4 {
+				keyRetries++
+				index-- // 同一渠道换下一个 Key 重试
+				saveAIProxyLog(logContext, response.StatusCode, string(payload), strings.TrimSpace(string(payload)))
+				continue
+			}
 			log.Printf("AI upstream error: url=%s channel=%s status=%d body=%s", request.URL.String(), attemptChannel.Name, response.StatusCode, strings.TrimSpace(string(payload)))
 			if !lastCandidate && shouldRetryAIChannel(response.StatusCode, setting) {
 				retryContext := logContext

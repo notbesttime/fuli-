@@ -391,8 +391,12 @@ export default function AdminChannelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={24}>
-                            <Form.Item name="apiKey" label="API Key" extra="编辑时留空表示保留原密钥；新建渠道必须填写（工作流渠道除外）">
-                                <Input.Password placeholder="留空则保留原密钥" autoComplete="new-password" />
+                            <Form.Item
+                                name="apiKey"
+                                label="API Key（支持 Key 池）"
+                                extra="多个 Key 用换行 / 逗号 / 分号分隔，系统会轮询使用；某个 Key 出错只冷却它自己。编辑时留空表示保留原密钥；新建渠道必须填写（工作流渠道除外）。"
+                            >
+                                <Input.TextArea rows={3} placeholder="留空则保留原密钥；多个 Key 一行一个" autoComplete="new-password" spellCheck={false} />
                             </Form.Item>
                         </Col>
                         <Col span={24}>

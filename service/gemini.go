@@ -34,6 +34,10 @@ func BuildGeminiChannelURL(channel model.ModelChannel, path string) string {
 }
 
 func SetModelChannelAuthHeader(request *http.Request, channel model.ModelChannel) {
+	// Key 池：多渠道多 Key 时按轮询选一个可用 Key
+	if key := PickChannelAPIKey(channel); key != "" {
+		channel.APIKey = key
+	}
 	modelProtocolForChannel(channel).setAuth(request, channel)
 	if IsTokenDanceChannel(channel) {
 		request.Header.Set("X-App-URL", "https://infinite-canvas")
