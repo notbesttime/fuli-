@@ -680,6 +680,17 @@ func normalizePrivateSetting(setting model.PrivateSetting) model.PrivateSetting 
 		if setting.Channels[i].Weight <= 0 {
 			setting.Channels[i].Weight = 1
 		}
+		if len(setting.Channels[i].ModelMapping) > 0 {
+			mapping := map[string]string{}
+			for public, upstream := range setting.Channels[i].ModelMapping {
+				key := strings.TrimSpace(public)
+				value := strings.TrimSpace(upstream)
+				if key != "" && value != "" {
+					mapping[key] = value
+				}
+			}
+			setting.Channels[i].ModelMapping = mapping
+		}
 		if setting.Channels[i].Timeout <= 0 {
 			setting.Channels[i].Timeout = 600
 		}

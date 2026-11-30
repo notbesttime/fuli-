@@ -12,6 +12,7 @@ import { useAdminChannels } from "./use-admin-channels";
 
 type ChannelFormValues = {
     name: string;
+    modelMappingText: string;
     protocol: AdminModelChannel["protocol"];
     baseUrl: string;
     apiKey: string;
@@ -107,7 +108,14 @@ export default function AdminChannelsPage() {
         const values = await form.validateFields();
         const isNew = editingIndex === null;
         const base = isNew ? emptyChannel() : channels[editingIndex];
-        const next: AdminModelChannel = { ...base, ...formToChannel(values), id: base.id };
+        let converted: Partial<AdminModelChannel>;
+        try {
+            converted = formToChannel(values);
+        } catch (err) {
+            form.setFields([{ name: "modelMappingText", errors: [err instanceof Error ? err.message : "模型重定向格式错误"] }]);
+            return;
+        }
+        const next: AdminModelChannel = { ...base, ...converted, id: base.id };
         if (isNew && !isWorkflowProtocol(values.protocol) && !values.apiKey.trim()) {
             form.setFields([{ name: "apiKey", errors: ["新建渠道必须填写 API Key"] }]);
             return;
@@ -411,6 +419,15 @@ export default function AdminChannelsPage() {
                                 </Space.Compact>
                             </Form.Item>
                         </Col>
+                        <Col span={24}>
+                            <Form.Item
+                                name="modelMappingText"
+                                label="模型重定向（可选，JSON）"
+                                extra='对外模型名映射到上游真实名，例如 {"my-deepseek":"deepseek-ai/DeepSeek-V3.2"}；留空表示不重定向。'
+                            >
+                                <Input.TextArea rows={2} placeholder='{"对外名":"上游真实名"}' spellCheck={false} />
+                            </Form.Item>
+                        </Col>
                         <Col span={12}>
                             <Form.Item name="groups" label="调用组" rules={[{ required: true, message: "请至少选择一个调用组" }]}>
                                 <Select mode="multiple" options={groupOptions} placeholder="该渠道可服务的调用组" />
@@ -454,6 +471,7 @@ function viewToForm(channel: AdminModelChannel): ChannelFormValues {
         protocol: channel.protocol,
         baseUrl: channel.baseUrl || "",
         apiKey: "",
+        modelMappingText: channel.modelMapping ? JSON.stringify(channel.modelMapping) : "",
         models: channel.models || [],
         groups: channel.groups?.length ? channel.groups : ["default"],
         weight: Math.max(1, Number(channel.weight) || 1),
@@ -464,12 +482,23 @@ function viewToForm(channel: AdminModelChannel): ChannelFormValues {
 }
 
 function formToChannel(values: ChannelFormValues): Partial<AdminModelChannel> {
+    let modelMapping: Record<string, string> = {};
+    const rawMapping = (values.modelMappingText || "").trim();
+    if (rawMapping) {
+        try {
+            const parsed = JSON.parse(rawMapping) as Record<string, unknown>;
+            modelMapping = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [String(key).trim(), String(value).trim()]).filter(([key, value]) => key && value));
+        } catch {
+            throw new Error("模型重定向必须是合法 JSON，例如 {\"对外名\":\"上游名\"}");
+        }
+    }
     return {
         name: values.name.trim(),
         protocol: values.protocol,
         baseUrl: values.baseUrl.trim(),
         apiKey: (values.apiKey || "").trim(),
         models: values.models || [],
+        modelMapping,
         groups: values.groups?.length ? values.groups : ["default"],
         weight: Math.max(1, Number(values.weight) || 1),
         timeout: Math.max(1, Number(values.timeout) || 600),

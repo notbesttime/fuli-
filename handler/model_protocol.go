@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -431,7 +432,36 @@ var builtinAIProtocols = []aiProtocolAdapter{
 	},
 }
 
+// applyChannelModelMapping 把「对外模型名」替换为渠道配置的上游真实模型名。
+func applyChannelModelMapping(input aiProtocolRequest) aiProtocolRequest {
+	public := strings.TrimSpace(input.modelName)
+	if public == "" || len(input.channel.ModelMapping) == 0 {
+		return input
+	}
+	upstream := strings.TrimSpace(input.channel.ModelMapping[public])
+	if upstream == "" || upstream == public {
+		return input
+	}
+	input.modelName = upstream
+	if len(input.body) > 0 && strings.Contains(strings.ToLower(input.contentType), "json") {
+		var payload map[string]any
+		if json.Unmarshal(input.body, &payload) == nil {
+			if _, ok := payload["model"]; ok {
+				payload["model"] = upstream
+				if updated, err := json.Marshal(payload); err == nil {
+					input.body = updated
+				}
+			}
+		}
+	}
+	if input.path != "" {
+		input.path = strings.ReplaceAll(input.path, public, upstream)
+	}
+	return input
+}
+
 func prepareAIProtocolRequest(input aiProtocolRequest) (aiProtocolRequest, string, error) {
+	input = applyChannelModelMapping(input)
 	for _, adapter := range builtinAIProtocols {
 		if adapter.prepare == nil {
 			continue

@@ -33,6 +33,8 @@ type ModelChannel struct {
 	Workflows    []WorkflowEntry `json:"workflows,omitempty"`
 
 	ModelCapabilities    map[string]string `json:"modelCapabilities,omitempty"`
+	// ModelMapping 模型重定向：对外模型名 -> 上游真实模型名
+	ModelMapping         map[string]string `json:"modelMapping,omitempty"`
 	ParameterTranslation string            `json:"parameterTranslation,omitempty"`
 }
 

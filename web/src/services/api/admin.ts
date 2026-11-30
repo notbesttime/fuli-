@@ -245,6 +245,7 @@ export async function deleteAdminAsset(token: string, id: string) {
 }
 
 export type AdminModelChannel = {
+    modelMapping?: Record<string, string>;
     id: string;
     protocol: ModelChannelProtocol;
     name: string;
