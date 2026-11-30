@@ -1,8 +1,8 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
-import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Tabs, Tag, theme, Tooltip, Typography } from "antd";
 import { useEffect, useMemo, useState } from "react";
 
 import type { AdminBillingMode, AdminModelCost, AdminModelGroup } from "@/services/api/admin";
@@ -27,6 +27,9 @@ export default function AdminModelsPage() {
     const [groupEditing, setGroupEditing] = useState<{ index: number | null } | null>(null);
     const [selectedCostKeys, setSelectedCostKeys] = useState<string[]>([]);
     const [rateDraft, setRateDraft] = useState<number>(creditRate);
+    const [dragIndex, setDragIndex] = useState<number | null>(null);
+    const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+    const { token } = theme.useToken();
 
     useEffect(() => setRateDraft(creditRate), [creditRate]);
     useEffect(() => {
@@ -84,11 +87,11 @@ export default function AdminModelsPage() {
         setSelectedCostKeys([]);
     };
 
-    const moveCost = async (index: number, direction: -1 | 1) => {
-        const target = index + direction;
-        if (target < 0 || target >= costs.length) return;
+    const moveCostTo = async (from: number, to: number) => {
+        if (from === to || from < 0 || to < 0 || from >= costs.length || to >= costs.length) return;
         const list = [...costs];
-        [list[index], list[target]] = [list[target], list[index]];
+        const [moved] = list.splice(from, 1);
+        list.splice(to, 0, moved);
         await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
     };
 
@@ -111,42 +114,42 @@ export default function AdminModelsPage() {
     };
 
     const costColumns: ProColumns<AdminModelCost>[] = [
-        { title: "模型", dataIndex: "model", width: 220, render: (_, item) => <Typography.Text strong copyable={{ text: item.model }}>{item.model}</Typography.Text> },
-        { title: "分辨率", dataIndex: "resolution", width: 110, render: (_, item) => item.resolution || <Typography.Text type="secondary">-</Typography.Text> },
-        { title: "计费方式", dataIndex: "billingMode", width: 100, render: (_, item) => <Tag>{billingModeLabels[item.billingMode || "image"] || item.billingMode}</Tag> },
+        {
+            title: "",
+            key: "drag",
+            width: 34,
+            render: () => (
+                <Tooltip title="按住拖拽调整顺序">
+                    <HolderOutlined style={{ cursor: "grab", color: token.colorTextTertiary }} />
+                </Tooltip>
+            ),
+        },
+        { title: "模型", dataIndex: "model", width: 190, render: (_, item) => <Typography.Text strong copyable={{ text: item.model }}>{item.model}</Typography.Text> },
+        { title: "分辨率", dataIndex: "resolution", width: 92, render: (_, item) => item.resolution || <Typography.Text type="secondary">-</Typography.Text> },
+        { title: "计费", dataIndex: "billingMode", width: 78, render: (_, item) => <Tag>{billingModeLabels[item.billingMode || "image"] || item.billingMode}</Tag> },
         {
             title: `单价（${currency}）`,
             dataIndex: "price",
-            width: 120,
+            width: 100,
             render: (_, item) => (Number(item.price) > 0 ? Number(item.price).toFixed(4) : <Typography.Text type="secondary">未设置</Typography.Text>),
         },
         {
             title: "算力点",
             dataIndex: "credits",
-            width: 110,
+            width: 88,
             render: (_, item) => {
                 const units = Number(item.price) > 0 ? unitsFor(Number(item.price)) : Number(item.credits) || 0;
                 return <Typography.Text type="secondary">{units}</Typography.Text>;
             },
         },
-        { title: "厂商", dataIndex: "vendor", width: 110, render: (_, item) => item.vendor || "-" },
-        { title: "发布时间", dataIndex: "releaseDate", width: 110, render: (_, item) => item.releaseDate || <Typography.Text type="secondary">-</Typography.Text> },
-        { title: "简介", dataIndex: "desc", width: 220, ellipsis: true, render: (_, item) => item.desc || <Typography.Text type="secondary">-</Typography.Text> },
-        {
-            title: "排序",
-            key: "order",
-            width: 96,
-            render: (_, __item, index) => (
-                <Space size={0}>
-                    <Button type="text" size="small" disabled={index === 0} onClick={() => void moveCost(index, -1)}>↑</Button>
-                    <Button type="text" size="small" disabled={index === costs.length - 1} onClick={() => void moveCost(index, 1)}>↓</Button>
-                </Space>
-            ),
-        },
+        { title: "厂商", dataIndex: "vendor", width: 90, responsive: ["xl"], render: (_, item) => item.vendor || "-" },
+        { title: "发布时间", dataIndex: "releaseDate", width: 100, responsive: ["xl"], render: (_, item) => item.releaseDate || <Typography.Text type="secondary">-</Typography.Text> },
+        { title: "简介", dataIndex: "desc", width: 180, ellipsis: true, responsive: ["xxl"], render: (_, item) => item.desc || <Typography.Text type="secondary">-</Typography.Text> },
         {
             title: "标签",
             dataIndex: "tags",
-            width: 160,
+            width: 120,
+            responsive: ["xxl"],
             render: (_, item) => (
                 <Space size={2} wrap>
                     {(item.tags || []).map((tag) => (
@@ -159,7 +162,7 @@ export default function AdminModelsPage() {
         {
             title: "操作",
             key: "actions",
-            width: 100,
+            width: 84,
             render: (_, item, index) => (
                 <Space size={2}>
                     <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openCostEditor(index)} />
@@ -198,7 +201,7 @@ export default function AdminModelsPage() {
     const costTab = (
         <Flex vertical gap={12}>
             <Typography.Text type="secondary">
-                单价（{currency}）是计费基准，算力点 = 单价 ÷ 汇率 × 调用组倍率。单价留空（0）时可单独填算力点，此时按算力点计费。
+                单价（{currency}）是计费基准，算力点 = 单价 ÷ 汇率 × 调用组倍率。单价留空（0）时可单独填算力点，此时按算力点计费。顺序直接按住行上下拖拽调整，松手即保存。
             </Typography.Text>
             {selectedCostIndices.length ? (
                 <Flex gap={8} align="center">
@@ -217,9 +220,33 @@ export default function AdminModelsPage() {
                 dataSource={costs}
                 loading={isLoading || isSaving}
                 search={false}
-                defaultSize="middle"
+                defaultSize="small"
                 tableLayout="fixed"
                 cardProps={{ variant: "borderless" }}
+                onRow={(_, index) => ({
+                    draggable: true,
+                    onDragStart: () => setDragIndex(index ?? null),
+                    onDragOver: (event) => {
+                        event.preventDefault();
+                        if (index !== undefined && index !== dragOverIndex) setDragOverIndex(index);
+                    },
+                    onDrop: (event) => {
+                        event.preventDefault();
+                        if (dragIndex !== null && index !== undefined) void moveCostTo(dragIndex, index);
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                    },
+                    onDragEnd: () => {
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                    },
+                    style: {
+                        cursor: "move",
+                        userSelect: "none",
+                        opacity: dragIndex === index ? 0.45 : 1,
+                        boxShadow: dragOverIndex === index && dragIndex !== index ? `inset 0 2px 0 0 ${token.colorPrimary}` : undefined,
+                    },
+                })}
                 headerTitle={
                     <Space>
                         <Typography.Text strong>模型价格</Typography.Text>
@@ -231,7 +258,7 @@ export default function AdminModelsPage() {
                 }
                 options={{ density: true, setting: true }}
                 rowSelection={{ selectedRowKeys: selectedCostKeys, onChange: (keys) => setSelectedCostKeys(keys as string[]) }}
-                pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (value) => `共 ${value} 条` }}
+                pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (value) => `共 ${value} 条` }}
             />
         </Flex>
     );
