@@ -335,12 +335,20 @@ function buildMaskImage(selectionCanvas: HTMLCanvasElement) {
     mask.height = height;
     const context = mask.getContext("2d");
     if (!context) return selectionCanvas.toDataURL("image/png");
-    // OpenAI 系 /images/edits 约定：mask 的透明区域 = 允许修改的区域。
-    context.fillStyle = "#fff";
+    // 实测 AWA 中转按「白色区域 = 允许修改、黑色 = 保持」处理 mask，这里输出白涂黑底。
+    context.fillStyle = "#000";
     context.fillRect(0, 0, width, height);
-    context.globalCompositeOperation = "destination-out";
-    context.drawImage(selectionCanvas, 0, 0);
-    context.globalCompositeOperation = "source-over";
+    const painted = document.createElement("canvas");
+    painted.width = width;
+    painted.height = height;
+    const paintedContext = painted.getContext("2d");
+    if (paintedContext) {
+        paintedContext.fillStyle = "#fff";
+        paintedContext.fillRect(0, 0, width, height);
+        paintedContext.globalCompositeOperation = "destination-in";
+        paintedContext.drawImage(selectionCanvas, 0, 0);
+    }
+    context.drawImage(painted, 0, 0);
     return mask.toDataURL("image/png");
 }
 
