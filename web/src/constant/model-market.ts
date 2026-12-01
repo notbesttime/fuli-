@@ -2,6 +2,15 @@ import type { AdminModelCost, AdminPricingSetting, AdminPublicModelChannelInfo }
 
 export type MarketBillingMode = "image" | "second" | "request" | "token";
 type MarketResolutionPrice = { resolution: string; billingMode: MarketBillingMode; basePrice: number; price: number | null };
+export type MarketPriceTier = {
+    key: string;
+    description?: string;
+    maxInputTokens?: number;
+    inputPrice: number;
+    outputPrice: number;
+    cachePrice: number;
+    cacheWritePrice: number;
+};
 
 export type MarketGroupPrice = {
     id: string;
@@ -29,6 +38,7 @@ export type MarketModel = {
     outputPrice?: number;
     cachePrice?: number;
     cacheWritePrice?: number;
+    tiers?: MarketPriceTier[];
     releaseDate?: string;
     order?: number;
 };
@@ -132,6 +142,15 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 outputPrice: Number(base?.outputPrice) || 0,
                 cachePrice: Number(base?.cachePrice) || 0,
                 cacheWritePrice: Number(base?.cacheWritePrice) || 0,
+                tiers: (base?.tiers || []).map((tier) => ({
+                    key: tier.key,
+                    description: tier.description || "",
+                    maxInputTokens: Number(tier.maxInputTokens) || 0,
+                    inputPrice: Number(tier.inputPrice) || 0,
+                    outputPrice: Number(tier.outputPrice) || 0,
+                    cachePrice: Number(tier.cachePrice) || 0,
+                    cacheWritePrice: Number(tier.cacheWritePrice) || 0,
+                })),
                 releaseDate: base?.releaseDate || "",
                 order: Number(base?.order) || 0,
                 resolutions,

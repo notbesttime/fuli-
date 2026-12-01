@@ -178,8 +178,8 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if usage.BillingMode == model.BillingModeToken {
 			tokenBilling = true
 			body = withStreamUsageRequested(body)
-			if prices, priceErr := service.ResolveTokenPricesInContext(r.Context(), modelName); priceErr == nil {
-				promptTokens, maxTokens := estimateTokenRequest(body, contentType)
+			promptTokens, maxTokens := estimateTokenRequest(body, contentType)
+			if prices, priceErr := service.ResolveTokenPricesForPromptInContext(r.Context(), modelName, promptTokens); priceErr == nil {
 				credits = service.TokenUsageCredits(prices, promptTokens, maxTokens, 0)
 			}
 		} else {
@@ -470,7 +470,7 @@ func settleTokenBilling(ctx context.Context, tail []byte, userID, modelName, pat
 		log.Printf("AI token billing skipped: model=%s user=%s no usage in response", modelName, userID)
 		return
 	}
-	prices, err := service.ResolveTokenPricesInContext(ctx, modelName)
+	prices, err := service.ResolveTokenPricesForPromptInContext(ctx, modelName, prompt)
 	if err != nil {
 		log.Printf("AI token billing price failed: model=%s err=%v", modelName, err)
 		return

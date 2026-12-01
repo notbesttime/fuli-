@@ -290,6 +290,16 @@ export type AdminPublicModelChannelSettings = {
 
 export type AdminBillingMode = "image" | "second" | "request" | "token";
 
+export type AdminModelPriceTier = {
+    key: string;
+    description?: string;
+    maxInputTokens?: number;
+    inputPrice?: number;
+    outputPrice?: number;
+    cachePrice?: number;
+    cacheWritePrice?: number;
+};
+
 export type AdminModelCost = {
     model: string;
     resolution?: string;
@@ -301,6 +311,7 @@ export type AdminModelCost = {
     outputPrice?: number;
     cachePrice?: number;
     cacheWritePrice?: number;
+    tiers?: AdminModelPriceTier[];
     vendor?: string;
     tags?: string[];
     desc?: string;

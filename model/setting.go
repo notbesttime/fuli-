@@ -96,6 +96,17 @@ const (
 	BillingModeToken   = "token"   // 按 token（元/百万 tokens）
 )
 
+// ModelPriceTier 动态计费档位：按输入 token 长度命中不同价格档（单位均为元 / 百万 tokens）。
+type ModelPriceTier struct {
+	Key             string  `json:"key"`                       // 档位标识，如 0_272k / tier_2
+	Description     string  `json:"description,omitempty"`     // 说明，如「完整输入长度 ≤ 272K」
+	MaxInputTokens  int     `json:"maxInputTokens,omitempty"`  // 该档位覆盖的最大输入 token；0 表示不限制（最后一档）
+	InputPrice      float64 `json:"inputPrice,omitempty"`
+	OutputPrice     float64 `json:"outputPrice,omitempty"`
+	CachePrice      float64 `json:"cachePrice,omitempty"`
+	CacheWritePrice float64 `json:"cacheWritePrice,omitempty"`
+}
+
 // ModelCost 模型计费配置。Price 的单位由 BillingMode 决定，均为人民币参考价。
 type ModelCost struct {
 	Model       string   `json:"model"`
@@ -109,6 +120,8 @@ type ModelCost struct {
 	OutputPrice     float64 `json:"outputPrice,omitempty"`
 	CachePrice      float64 `json:"cachePrice,omitempty"`
 	CacheWritePrice float64 `json:"cacheWritePrice,omitempty"`
+	// Tiers 动态分档定价；为空时按上面的基础价计费。
+	Tiers       []ModelPriceTier `json:"tiers,omitempty"`
 	Vendor      string   `json:"vendor,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
 	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。

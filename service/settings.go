@@ -488,8 +488,41 @@ type TokenPrices struct {
 	Rate       float64 `json:"rate"`       // 每算力点对应人民币金额
 }
 
-// ResolveTokenPricesInContext 从调用分组快照解析 token 单价，避免任务期间价格漂移。
+// ResolveTokenPricesInContext 从调用分组快照解析 token 单价（基础价，不分档）。
 func ResolveTokenPricesInContext(ctx context.Context, modelName string) (TokenPrices, error) {
+	return resolveTokenPricesInContext(ctx, modelName, -1)
+}
+
+// ResolveTokenPricesForPromptInContext 按本次实际输入 token 长度命中的动态档位解析单价。
+func ResolveTokenPricesForPromptInContext(ctx context.Context, modelName string, promptTokens int) (TokenPrices, error) {
+	return resolveTokenPricesInContext(ctx, modelName, promptTokens)
+}
+
+// modelPriceTierForPrompt 选择覆盖本次输入长度的档位；MaxInputTokens=0 视为最后一档（不限制）。
+func modelPriceTierForPrompt(tiers []model.ModelPriceTier, promptTokens int) (model.ModelPriceTier, bool) {
+	if len(tiers) == 0 {
+		return model.ModelPriceTier{}, false
+	}
+	sorted := append([]model.ModelPriceTier(nil), tiers...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		left, right := sorted[i].MaxInputTokens, sorted[j].MaxInputTokens
+		if left <= 0 {
+			left = int(^uint(0) >> 1)
+		}
+		if right <= 0 {
+			right = int(^uint(0) >> 1)
+		}
+		return left < right
+	})
+	for _, tier := range sorted {
+		if tier.MaxInputTokens <= 0 || promptTokens <= tier.MaxInputTokens {
+			return tier, true
+		}
+	}
+	return sorted[len(sorted)-1], true
+}
+
+func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTokens int) (TokenPrices, error) {
 	snapshot, ok := ctx.Value(modelGroupContextKey{}).(modelGroupSnapshot)
 	if !ok {
 		return TokenPrices{}, safeMessageError{message: "缺少调用分组快照"}
@@ -507,11 +540,28 @@ func ResolveTokenPricesInContext(ctx context.Context, modelName string) (TokenPr
 	if rate <= 0 {
 		rate = 1
 	}
+	input, output, cache, cacheWrite := cost.InputPrice, cost.OutputPrice, cost.CachePrice, cost.CacheWritePrice
+	if promptTokens >= 0 {
+		if tier, hit := modelPriceTierForPrompt(cost.Tiers, promptTokens); hit {
+			if tier.InputPrice > 0 {
+				input = tier.InputPrice
+			}
+			if tier.OutputPrice > 0 {
+				output = tier.OutputPrice
+			}
+			if tier.CachePrice > 0 {
+				cache = tier.CachePrice
+			}
+			if tier.CacheWritePrice > 0 {
+				cacheWrite = tier.CacheWritePrice
+			}
+		}
+	}
 	return TokenPrices{
-		Input:      math.Round(cost.InputPrice*ratio*1000000) / 1000000,
-		Output:     math.Round(cost.OutputPrice*ratio*1000000) / 1000000,
-		Cache:      math.Round(cost.CachePrice*ratio*1000000) / 1000000,
-		CacheWrite: math.Round(cost.CacheWritePrice*ratio*1000000) / 1000000,
+		Input:      math.Round(input*ratio*1000000) / 1000000,
+		Output:     math.Round(output*ratio*1000000) / 1000000,
+		Cache:      math.Round(cache*ratio*1000000) / 1000000,
+		CacheWrite: math.Round(cacheWrite*ratio*1000000) / 1000000,
 		Rate:       rate,
 	}, nil
 }

@@ -1,6 +1,10 @@
 package service
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/tigerowo/infinite-canvas/model"
+)
 
 func TestTokenUsageCredits(t *testing.T) {
 	prices := TokenPrices{Input: 2, Output: 3, Cache: 0.9, Rate: 1}
@@ -28,5 +32,21 @@ func TestTokenUsageCredits(t *testing.T) {
 	// (6000*4 + 4000*0.00081)/1e6 = 0.02400324 -> 6 位小数 0.024003
 	if got != 0.024003 {
 		t.Fatalf("cache write credits=%v want 0.024003", got)
+	}
+}
+
+func TestModelPriceTierForPrompt(t *testing.T) {
+	tiers := []model.ModelPriceTier{
+		{Key: "0_272k", MaxInputTokens: 272000, InputPrice: 10},
+		{Key: "tier_2", InputPrice: 20},
+	}
+	if tier, ok := modelPriceTierForPrompt(tiers, 100000); !ok || tier.Key != "0_272k" {
+		t.Fatalf("small prompt should hit 0_272k, got %+v", tier)
+	}
+	if tier, ok := modelPriceTierForPrompt(tiers, 300000); !ok || tier.Key != "tier_2" {
+		t.Fatalf("large prompt should hit tier_2, got %+v", tier)
+	}
+	if _, ok := modelPriceTierForPrompt(nil, 100); ok {
+		t.Fatalf("no tiers should not hit")
 	}
 }

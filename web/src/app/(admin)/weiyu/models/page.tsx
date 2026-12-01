@@ -1,6 +1,6 @@
 "use client";
 
-import { DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, SyncOutlined, UndoOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, HolderOutlined, MinusCircleOutlined, PlusOutlined, ReloadOutlined, SyncOutlined, UndoOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
 import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Tabs, Tag, theme, Tooltip, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +19,8 @@ const billingModeOptions = [
 const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "可识图", "推理", "代码", "通用", "旗舰", "快速", "低价", "长文本", "中文", "工具调用"];
 const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
 
-type CostFormValues = { model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
+type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number };
+type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
 
 export default function AdminModelsPage() {
     const { costs, groups, creditRate, currency, modelOptions, channelModels, availableModels, defaults, isLoading, isSaving, unitsFor, saveCosts, savePricing, saveDefaults, saveAvailableModels } = useAdminModels();
@@ -126,6 +127,7 @@ export default function AdminModelsPage() {
             outputPrice: Number(cost?.outputPrice) || 0,
             cachePrice: Number(cost?.cachePrice) || 0,
             cacheWritePrice: Number(cost?.cacheWritePrice) || 0,
+            tiers: (cost?.tiers || []).map((tier) => ({ ...tier })),
         });
         setCostEditing({ index });
     };
@@ -149,6 +151,17 @@ export default function AdminModelsPage() {
             outputPrice: Math.max(0, Number(values.outputPrice) || 0),
             cachePrice: Math.max(0, Number(values.cachePrice) || 0),
             cacheWritePrice: Math.max(0, Number(values.cacheWritePrice) || 0),
+            tiers: (values.tiers || [])
+                .map((tier) => ({
+                    key: (tier.key || "").trim(),
+                    description: (tier.description || "").trim(),
+                    maxInputTokens: Math.max(0, Math.floor(Number(tier.maxInputTokens) || 0)),
+                    inputPrice: Math.max(0, Number(tier.inputPrice) || 0),
+                    outputPrice: Math.max(0, Number(tier.outputPrice) || 0),
+                    cachePrice: Math.max(0, Number(tier.cachePrice) || 0),
+                    cacheWritePrice: Math.max(0, Number(tier.cacheWritePrice) || 0),
+                }))
+                .filter((tier) => tier.key),
         };
         const list = costEditing?.index === null || costEditing?.index === undefined ? [...rows, next] : rows.map((item, index) => (index === costEditing.index ? next : item));
         setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
@@ -558,6 +571,45 @@ export default function AdminModelsPage() {
                         <Col span={8}>
                             <Form.Item name="cacheWritePrice" label="缓存写入价（元/百万）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="未填则按输入价" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={24}>
+                            <Form.Item label="动态分档定价（可选）" extra="按本次输入 token 长度命中不同档位；最大输入 token 填 0 表示最后一档不限。留空则使用上面的基础价。">
+                                <Form.List name="tiers">
+                                    {(fields, { add, remove }) => (
+                                        <Flex vertical gap={8}>
+                                            {fields.map(({ key, name, ...restField }) => (
+                                                <Flex key={key} gap={6} align="end" wrap>
+                                                    <Form.Item {...restField} name={[name, "key"]} label="档位" style={{ marginBottom: 0 }}>
+                                                        <Input placeholder="0_272k" style={{ width: 100 }} />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "description"]} label="说明" style={{ marginBottom: 0 }}>
+                                                        <Input placeholder="≤ 272K" style={{ width: 140 }} />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "maxInputTokens"]} label="最大输入 token" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={1000} style={{ width: 130 }} placeholder="0=不限" />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "inputPrice"]} label="输入" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "outputPrice"]} label="输出" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "cachePrice"]} label="缓存读" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="缓存写" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    </Form.Item>
+                                                    <Button type="text" danger icon={<MinusCircleOutlined />} onClick={() => remove(name)} />
+                                                </Flex>
+                                            ))}
+                                            <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ key: "", maxInputTokens: 0 })}>
+                                                添加档位
+                                            </Button>
+                                        </Flex>
+                                    )}
+                                </Form.List>
                             </Form.Item>
                         </Col>
                         <Col span={24}>
