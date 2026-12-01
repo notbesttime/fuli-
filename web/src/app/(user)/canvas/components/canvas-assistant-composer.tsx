@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { ArrowUp, Brain, FolderOpen, ImageIcon, Menu, Square, Upload, Video } from "lucide-react";
-import { Button, Dropdown } from "antd";
+import { ArrowUp, Brain, FolderOpen, ImageIcon, Menu, Settings2, Square, Upload, Video } from "lucide-react";
+import { Button, Dropdown, Popover } from "antd";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { reasoningLevelLabel, reasoningLevelOptions, reasoningSupportForModel, type ReasoningLevel } from "@/lib/model-reasoning";
-import { useEffectiveConfig } from "@/stores/use-config-store";
+import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasAgentConfig, type CanvasAgentSkillSelection, type CanvasAssistantReference } from "../types";
 import type { CanvasResourceReference } from "../utils/canvas-resource-references";
@@ -61,6 +61,7 @@ export function CanvasAssistantComposer({
 }: CanvasAssistantComposerProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const effectiveConfig = useEffectiveConfig();
+    const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
     const reasoningLevel = (agentConfig.textReasoningLevel || (agentConfig.textReasoningEnabled ? "medium" : "off")) as ReasoningLevel;
     const reasoningSupport = reasoningSupportForModel(agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model);
     const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle";
@@ -126,34 +127,74 @@ export function CanvasAssistantComposer({
                         </Dropdown>
                         {onSkillSelect && onSkillRemove ? <CanvasAgentSkillPopover selectedSkills={selectedSkills} onSelect={onSkillSelect} onDeleteSelected={onSkillRemove} /> : null}
                         {codexControls}
-                        <CanvasImageSettingsPopover
-                            config={imageConfig}
+                        <div className="hidden min-w-0 items-center gap-1 @min-[440px]:flex">
+                            <CanvasImageSettingsPopover
+                                config={imageConfig}
+                                placement="topLeft"
+                                showCount={false}
+                                buttonIcon={<ImageIcon className="size-3.5" />}
+                                buttonClassName="!h-8 !max-w-[116px] !justify-start !rounded-full !px-2.5"
+                                modelOptions={imageOptions}
+                                currentModel={currentImageModel}
+                                onModelChange={(model) => onAgentConfigChange({ imageModel: model })}
+                                onConfigChange={(key, value) => {
+                                    if (key === "quality") onAgentConfigChange({ imageQuality: value });
+                                    else if (key === "size") onAgentConfigChange({ imageSize: value });
+                                }}
+                            />
+                            <CanvasVideoSettingsPopover
+                                config={videoConfig}
+                                placement="topLeft"
+                                visualOnly
+                                buttonIcon={<Video className="size-3.5" />}
+                                buttonClassName="!h-8 !max-w-[124px] !justify-start !rounded-full !px-2.5"
+                                modelOptions={videoOptions}
+                                currentModel={currentVideoModel}
+                                onModelChange={(model) => onAgentConfigChange({ videoModel: model })}
+                                onConfigChange={(key, value) => {
+                                    if (key === "vquality") onAgentConfigChange({ videoQuality: value });
+                                    else if (key === "size") onAgentConfigChange({ videoSize: value });
+                                }}
+                            />
+                        </div>
+                        <Popover
+                            trigger={["click"]}
                             placement="topLeft"
-                            showCount={false}
-                            buttonIcon={<ImageIcon className="size-3.5" />}
-                            buttonClassName="!h-8 !max-w-[116px] !justify-start !rounded-full !px-2.5"
-                            modelOptions={imageOptions}
-                            currentModel={currentImageModel}
-                            onModelChange={(model) => onAgentConfigChange({ imageModel: model })}
-                            onConfigChange={(key, value) => {
-                                if (key === "quality") onAgentConfigChange({ imageQuality: value });
-                                else if (key === "size") onAgentConfigChange({ imageSize: value });
-                            }}
-                        />
-                        <CanvasVideoSettingsPopover
-                            config={videoConfig}
-                            placement="topLeft"
-                            visualOnly
-                            buttonIcon={<Video className="size-3.5" />}
-                            buttonClassName="!h-8 !max-w-[124px] !justify-start !rounded-full !px-2.5"
-                            modelOptions={videoOptions}
-                            currentModel={currentVideoModel}
-                            onModelChange={(model) => onAgentConfigChange({ videoModel: model })}
-                            onConfigChange={(key, value) => {
-                                if (key === "vquality") onAgentConfigChange({ videoQuality: value });
-                                else if (key === "size") onAgentConfigChange({ videoSize: value });
-                            }}
-                        />
+                            content={
+                                <div className="flex w-56 flex-col gap-2 p-1">
+                                    <CanvasImageSettingsPopover
+                                        config={imageConfig}
+                                        placement="topLeft"
+                                        showCount={false}
+                                        buttonIcon={<ImageIcon className="size-3.5" />}
+                                        buttonClassName="!h-8 !w-full !justify-start !rounded-full !px-2.5"
+                                        modelOptions={imageOptions}
+                                        currentModel={currentImageModel}
+                                        onModelChange={(model) => onAgentConfigChange({ imageModel: model })}
+                                        onConfigChange={(key, value) => {
+                                            if (key === "quality") onAgentConfigChange({ imageQuality: value });
+                                            else if (key === "size") onAgentConfigChange({ imageSize: value });
+                                        }}
+                                    />
+                                    <CanvasVideoSettingsPopover
+                                        config={videoConfig}
+                                        placement="topLeft"
+                                        visualOnly
+                                        buttonIcon={<Video className="size-3.5" />}
+                                        buttonClassName="!h-8 !w-full !justify-start !rounded-full !px-2.5"
+                                        modelOptions={videoOptions}
+                                        currentModel={currentVideoModel}
+                                        onModelChange={(model) => onAgentConfigChange({ videoModel: model })}
+                                        onConfigChange={(key, value) => {
+                                            if (key === "vquality") onAgentConfigChange({ videoQuality: value });
+                                            else if (key === "size") onAgentConfigChange({ videoSize: value });
+                                        }}
+                                    />
+                                </div>
+                            }
+                        >
+                            <Button type="text" shape="circle" className="!h-8 !w-8 !min-w-8 @min-[440px]:hidden" style={{ color: theme.node.text }} icon={<Settings2 className="size-4" />} aria-label="图片和视频参数" title="图片 / 视频参数" />
+                        </Popover>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                         {!codexControls && textOptions.length ? (
@@ -163,11 +204,21 @@ export function CanvasAssistantComposer({
                                 menu={{
                                     selectable: true,
                                     selectedKeys: [currentTextModel],
-                                    items: textOptions.map((model) => ({ key: model, label: model })),
-                                    onClick: ({ key }) => onAgentConfigChange({ textModel: key }),
+                                    items: [
+                                        ...textOptions.map((model) => ({ key: model, label: model })),
+                                        { type: "divider" as const },
+                                        { key: "__add_model__", label: "＋ 添加模型 / 接入自己的 API" },
+                                    ],
+                                    onClick: ({ key }) => {
+                                        if (key === "__add_model__") {
+                                            openConfigDialog(true);
+                                            return;
+                                        }
+                                        onAgentConfigChange({ textModel: key });
+                                    },
                                 }}
                             >
-                                <Button type="text" size="small" className="!h-8 !max-w-[150px] !px-2 text-xs" style={{ color: theme.node.text }} title={`文本模型：${currentTextModel || "未选择"}`}>
+                                <Button type="text" size="small" className="!h-8 !max-w-[120px] !min-w-0 !px-2 text-xs" style={{ color: theme.node.text }} title={`文本模型：${currentTextModel || "未选择"}（可在此导入模型广场模型或接入自己的 API）`}>
                                     <span className="truncate">{shortModelName(currentTextModel)}</span>
                                 </Button>
                             </Dropdown>
