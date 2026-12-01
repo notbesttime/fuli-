@@ -481,17 +481,16 @@ export default function MarketPage() {
                         <Descriptions column={1} size="small" bordered>
                             {detail.model.billingMode === "token" ? (
                                 <>
-                                    <Descriptions.Item label="显示价（实际计费）">
-                                        输入 {formatMarketPrice(detail.model.officialInputPrice || detail.model.inputPrice || 0)} · 输出 {formatMarketPrice(detail.model.officialOutputPrice || detail.model.outputPrice || 0)} · 缓存读 {formatMarketPrice(detail.model.officialCachePrice || detail.model.cachePrice || 0)} · 缓存写 {formatMarketPrice(detail.model.officialCacheWritePrice || detail.model.cacheWritePrice || 0)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
-                                    </Descriptions.Item>
-                                    <Descriptions.Item label="标准价（官网参考）">
+                                    <Descriptions.Item label="官方定价（标准价）">
                                         输入 {formatMarketPrice(detail.model.inputPrice || 0)} · 输出 {formatMarketPrice(detail.model.outputPrice || 0)} · 缓存读 {formatMarketPrice(detail.model.cachePrice || 0)} · 缓存写 {formatMarketPrice(detail.model.cacheWritePrice || 0)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
+                                    </Descriptions.Item>
+                                    <Descriptions.Item label="基础定价（显示价）">
+                                        输入 {formatMarketPrice(detail.model.officialInputPrice || detail.model.inputPrice || 0)} · 输出 {formatMarketPrice(detail.model.officialOutputPrice || detail.model.outputPrice || 0)} · 缓存读 {formatMarketPrice(detail.model.officialCachePrice || detail.model.cachePrice || 0)} · 缓存写 {formatMarketPrice(detail.model.officialCacheWritePrice || detail.model.cacheWritePrice || 0)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
                                     </Descriptions.Item>
                                 </>
                             ) : (
                                 <Descriptions.Item label="单价">{formatMarketPrice(detail.model.basePrice)} {marketBillingUnit(detail.model.billingMode)}</Descriptions.Item>
                             )}
-                            <Descriptions.Item label="本组价格">{formatMarketPrice(detail.group.price)} {marketBillingUnit(detail.model.billingMode)}（×{formatRatio(detail.group.ratio)}）</Descriptions.Item>
                             <Descriptions.Item label="可用渠道">{detail.group.available ? detail.group.channels.map((channel) => channel.name).join("、") : "暂无渠道"}</Descriptions.Item>
                         </Descriptions>
                         {detail.model.billingMode === "token" && (detail.model.tiers?.length || 0) > 0 ? (
@@ -526,41 +525,10 @@ export default function MarketPage() {
                                         </tbody>
                                     </table>
                                 </div>
-                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">大号数字为显示价（实际计费），小字为标准价（官网参考）；实际扣费 = 显示价（或命中档位价格）× 所选调用分组倍率。</div>
+                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">档位价格为实际计费价；实际扣费 = 命中档位价 × 所选调用分组倍率。</div>
                             </div>
                         ) : null}
-                        {detail.model.billingMode === "token" ? (
-                            <div className="space-y-2">
-                                <div className="text-sm font-semibold">各分组价格</div>
-                                <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--ant-color-border)" }}>
-                                    <table className="w-full min-w-[520px] border-collapse text-xs">
-                                        <thead>
-                                            <tr className="text-left text-[var(--ant-color-text-tertiary)]">
-                                                <th className="px-3 py-2 font-medium">分组</th>
-                                                <th className="px-3 py-2 font-medium">倍率</th>
-                                                <th className="px-3 py-2 font-medium">输入</th>
-                                                <th className="px-3 py-2 font-medium">输出</th>
-                                                <th className="px-3 py-2 font-medium">缓存读取</th>
-                                                <th className="px-3 py-2 font-medium">缓存写入</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {detail.model.prices.map((group) => (
-                                                <tr key={group.id} className="border-t" style={{ borderColor: "var(--ant-color-border)", opacity: group.available ? 1 : 0.45 }}>
-                                                    <td className="px-3 py-2">{group.name}{group.available ? "" : "（暂无渠道）"}</td>
-                                                    <td className="px-3 py-2">×{formatRatio(group.ratio)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice((detail.model.officialInputPrice || detail.model.inputPrice || 0) * group.ratio)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice((detail.model.officialOutputPrice || detail.model.outputPrice || 0) * group.ratio)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice((detail.model.officialCachePrice || detail.model.cachePrice || 0) * group.ratio)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice((detail.model.officialCacheWritePrice || detail.model.cacheWritePrice || 0) * group.ratio)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">按显示价 × 分组倍率自动统计；动态分档模型按对应档位的显示价再乘倍率。</div>
-                            </div>
-                        ) : null}
+
                     </div>
                 ) : null}
             </Modal>
