@@ -566,42 +566,42 @@ export default function AdminModelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="inputPrice" label="输入价（元/百万）">
+                            <Form.Item name="inputPrice" label="标准输入价（官网参考）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="outputPrice" label="输出价（元/百万）">
+                            <Form.Item name="outputPrice" label="标准输出价（官网参考）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="cachePrice" label="缓存读取价（元/百万）">
+                            <Form.Item name="cachePrice" label="标准缓存读价（官网参考）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="cacheWritePrice" label="缓存写入价（元/百万）">
+                            <Form.Item name="cacheWritePrice" label="标准缓存写价（官网参考）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="未填则按输入价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialInputPrice" label="显示输入价（官网参考）">
+                            <Form.Item name="officialInputPrice" label="显示输入价（实际计费）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialOutputPrice" label="显示输出价（官网参考）">
+                            <Form.Item name="officialOutputPrice" label="显示输出价（实际计费）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialCachePrice" label="显示缓存读价（官网参考）">
+                            <Form.Item name="officialCachePrice" label="显示缓存读价（实际计费）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialCacheWritePrice" label="显示缓存写价（官网参考）">
+                            <Form.Item name="officialCacheWritePrice" label="显示缓存写价（实际计费）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
@@ -621,16 +621,16 @@ export default function AdminModelsPage() {
                                                     <Form.Item {...restField} name={[name, "maxInputTokens"]} label="最大输入 token" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={1000} style={{ width: 130 }} placeholder="0=不限" />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "inputPrice"]} label="输入" style={{ marginBottom: 0 }}>
+                                                    <Form.Item {...restField} name={[name, "inputPrice"]} label="标准输入" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "outputPrice"]} label="输出" style={{ marginBottom: 0 }}>
+                                                    <Form.Item {...restField} name={[name, "outputPrice"]} label="标准输出" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "cachePrice"]} label="缓存读" style={{ marginBottom: 0 }}>
+                                                    <Form.Item {...restField} name={[name, "cachePrice"]} label="标准缓存读" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="缓存写" style={{ marginBottom: 0 }}>
+                                                    <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="标准缓存写" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
                                                     </Form.Item>
                                                     <Form.Item {...restField} name={[name, "officialInputPrice"]} label="显示输入" style={{ marginBottom: 0 }}>

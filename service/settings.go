@@ -540,19 +540,40 @@ func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTo
 	if rate <= 0 {
 		rate = 1
 	}
+	// 计费使用「显示价」（我们卖给用户的价格）；显示价留空时回退「标准价」（官网参考）。
 	input, output, cache, cacheWrite := cost.InputPrice, cost.OutputPrice, cost.CachePrice, cost.CacheWritePrice
+	if cost.OfficialInputPrice > 0 {
+		input = cost.OfficialInputPrice
+	}
+	if cost.OfficialOutputPrice > 0 {
+		output = cost.OfficialOutputPrice
+	}
+	if cost.OfficialCachePrice > 0 {
+		cache = cost.OfficialCachePrice
+	}
+	if cost.OfficialCacheWritePrice > 0 {
+		cacheWrite = cost.OfficialCacheWritePrice
+	}
 	if promptTokens >= 0 {
 		if tier, hit := modelPriceTierForPrompt(cost.Tiers, promptTokens); hit {
-			if tier.InputPrice > 0 {
+			if tier.OfficialInputPrice > 0 {
+				input = tier.OfficialInputPrice
+			} else if tier.InputPrice > 0 {
 				input = tier.InputPrice
 			}
-			if tier.OutputPrice > 0 {
+			if tier.OfficialOutputPrice > 0 {
+				output = tier.OfficialOutputPrice
+			} else if tier.OutputPrice > 0 {
 				output = tier.OutputPrice
 			}
-			if tier.CachePrice > 0 {
+			if tier.OfficialCachePrice > 0 {
+				cache = tier.OfficialCachePrice
+			} else if tier.CachePrice > 0 {
 				cache = tier.CachePrice
 			}
-			if tier.CacheWritePrice > 0 {
+			if tier.OfficialCacheWritePrice > 0 {
+				cacheWrite = tier.OfficialCacheWritePrice
+			} else if tier.CacheWritePrice > 0 {
 				cacheWrite = tier.CacheWritePrice
 			}
 		}
