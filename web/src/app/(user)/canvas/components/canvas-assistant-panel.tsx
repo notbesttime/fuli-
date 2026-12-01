@@ -499,6 +499,7 @@ export function CanvasAssistantPanel({
                 executeAction: (action, signal = controller.signal) => executeCanvasTool(action, messageReferenceNodeIds, activeSkills, mode, signal),
                 signal: controller.signal,
                 onEvent: (event) => updateMessage(session.id, assistantId, { status: event.status, activity: event.label }),
+                onReasoning: (text) => updateMessage(session.id, assistantId, { reasoning: text }),
                 onCheckpoint: (checkpoint) =>
                     updateSession(session.id, (current) => ({
                         ...current,
@@ -518,7 +519,7 @@ export function CanvasAssistantPanel({
                 jsonToolFallbackKey: result.jsonFallbackMode ? jsonToolFallbackKey : undefined,
                 jsonToolFallbackMode: result.jsonFallbackMode,
                 messages: current.messages.map((message) =>
-                    message.id === assistantId ? { ...message, text: result.reply, status: "success", activity: undefined } : message,
+                    message.id === assistantId ? { ...message, text: result.reply, reasoning: result.reasoning ?? message.reasoning, status: "success", activity: undefined } : message,
                 ),
                 updatedAt: new Date().toISOString(),
             }));
@@ -858,6 +859,12 @@ function AssistantMessages({ messages, nodeById, onFocusNode, onRetry, codexMode
                 if (message.role === "user") previousUserSkills = message.skills || [];
                 return (
                     <div key={message.id} className={cn("flex flex-col gap-2", message.role === "user" ? "items-end" : "items-start")}>
+                        {message.role === "assistant" && (message.reasoning?.trim() || (running && message.status === "thinking")) ? (
+                            <details className="max-w-[88%] rounded-2xl px-3 py-2 text-xs" style={{ background: theme.node.fill, color: theme.node.text }} open={running || undefined}>
+                                <summary className="cursor-pointer select-none list-none opacity-60">💭 思考过程{running ? "（生成中…）" : ""}</summary>
+                                <div className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap leading-5 opacity-75">{message.reasoning?.trim() || "正在思考…"}</div>
+                            </details>
+                        ) : null}
                         {message.text ? (
                             <div
                                 className="max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-6"
@@ -878,7 +885,7 @@ function AssistantMessages({ messages, nodeById, onFocusNode, onRetry, codexMode
                                 {message.role === "assistant" ? <AssistantMarkdown components={markdownComponents}>{message.text}</AssistantMarkdown> : <UserMessageContent message={message} showSkills={showSkills} />}
                             </div>
                         ) : null}
-                        {running ? <ImageGenerationPending compact label={message.activity || "正在执行"} className="w-[250px] rounded-2xl border" /> : null}
+                        {running && !message.reasoning?.trim() ? <ImageGenerationPending compact label={message.activity || "正在执行"} className="w-[250px] rounded-2xl border" /> : null}
                         {!running && message.text ? (
                             <div className="flex gap-1">
                                 <Button shape="circle" size="small" style={{ borderColor: theme.node.stroke }} icon={<Copy className="size-3.5" />} onClick={() => copyText(message.text, "消息已复制")} title="复制" />

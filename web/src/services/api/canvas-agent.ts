@@ -1,5 +1,4 @@
-import { applyReasoningParams } from "@/lib/model-reasoning";
-import { mimoTextModels } from "@/lib/mimo-tts";
+import { applyReasoningParams, resolveReasoningLevel } from "@/lib/model-reasoning";
 import { dataUrlToGeminiInlineData, geminiActionUrl, geminiDirectHeaders, geminiErrorMessage, isGeminiConfig } from "@/lib/gemini";
 import { aiApiUrl, aiHeaders, ImageRequestError, isEventStreamResponse, readJsonServerSentEvents, refreshRemoteUser } from "@/services/api/image";
 import { imageToDataUrl } from "@/services/image-storage";
@@ -28,6 +27,7 @@ type RequestCanvasAgentTurnInput = {
     tools: CanvasAgentToolDefinition[];
     toolMode: CanvasAgentToolMode;
     signal?: AbortSignal;
+    onReasoning?: (text: string) => void;
 };
 
 type AiErrorPayload = {
@@ -56,6 +56,7 @@ type ChatCompletionPayload = AiErrorPayload & {
             message?: {
                 content?: string | null;
                 reasoning_content?: string | null;
+                reasoning?: string | null;
                 tool_calls?: Array<{
                     id?: string;
                     function?: { name?: string; arguments?: unknown };
@@ -100,8 +101,8 @@ class CanvasAgentRequestError extends Error {
 type CanvasAgentAiConfig = AiConfig & { textReasoningEnabled?: boolean; textReasoningLevel?: "off" | "low" | "medium" | "high"; textStreaming?: boolean };
 
 function applyCanvasAgentReasoning(body: Record<string, unknown>, config: CanvasAgentAiConfig, mode: "chat" | "responses" | "gemini") {
-    const effort = config.textReasoningLevel || (config.textReasoningEnabled ? "medium" : "off");
     const model = config.textModel || config.model || "";
+    const effort = resolveReasoningLevel(model, config);
     if (mode === "chat" && applyReasoningParams(body, model, effort)) return;
     if (effort === "off") return;
     if (mode === "responses") body.reasoning = { effort };
@@ -127,7 +128,7 @@ export async function requestCanvasAgentTurn(input: RequestCanvasAgentTurnInput)
             const jsonTools = toolMode === "native" ? [] : input.tools;
             const systemPrompt = canvasAgentSystemPrompt(requestConfig, input.systemPrompt, jsonTools, toolMode === "native");
             const jsonSchema = toolMode === "structured-json" && jsonTools.length ? canvasAgentJsonSchema(jsonTools) : undefined;
-            const message = await requestCompletion(requestConfig, systemPrompt, messages, tools, jsonSchema, input.signal);
+            const message = await requestCompletion(requestConfig, systemPrompt, messages, tools, jsonSchema, input.signal, { onReasoning: input.onReasoning });
             return { ...message, toolMode };
         } catch (error) {
             requestError = error;
@@ -177,7 +178,7 @@ export async function requestCanvasAgentCheckpoint(input: {
     return turn.content.trim();
 }
 
-async function requestCompletion(config: CanvasAgentAiConfig, systemPrompt: string, messages: CanvasAgentProtocolMessage[], tools: CanvasAgentToolDefinition[], jsonSchema?: Record<string, unknown>, signal?: AbortSignal) {
+async function requestCompletion(config: CanvasAgentAiConfig, systemPrompt: string, messages: CanvasAgentProtocolMessage[], tools: CanvasAgentToolDefinition[], jsonSchema?: Record<string, unknown>, signal?: AbortSignal, callbacks?: { onReasoning?: (text: string) => void }) {
     if (config.apiMode === "responses") return requestResponsesCompletion(config, systemPrompt, messages, tools, jsonSchema, signal);
     if (isGeminiConfig(config)) return requestGeminiCompletion(config, systemPrompt, messages, tools, jsonSchema, signal);
     const body: Record<string, unknown> = {
@@ -219,7 +220,11 @@ async function requestCompletion(config: CanvasAgentAiConfig, systemPrompt: stri
             }> | undefined)?.[0];
             if (!choice) return;
             if (typeof choice.delta?.content === "string") content += choice.delta.content;
-            if (typeof choice.delta?.reasoning_content === "string") reasoningContent += choice.delta.reasoning_content;
+            const reasoningDelta = typeof choice.delta?.reasoning_content === "string" ? choice.delta.reasoning_content : typeof (choice.delta as { reasoning?: unknown } | undefined)?.reasoning === "string" ? (choice.delta as { reasoning: string }).reasoning : "";
+            if (reasoningDelta) {
+                reasoningContent += reasoningDelta;
+                callbacks?.onReasoning?.(reasoningContent);
+            }
             if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
             for (const fragment of choice.delta?.tool_calls || []) {
                 const index = typeof fragment.index === "number" ? fragment.index : toolCalls.length;
@@ -255,9 +260,9 @@ async function requestCompletion(config: CanvasAgentAiConfig, systemPrompt: stri
     if (choice?.finish_reason && /^(?:length|content_filter|max_tokens)$/i.test(choice.finish_reason)) {
         throw new CanvasAgentRequestError("文本模型输出未完成：" + choice.finish_reason, response.status);
     }
-    const normalizedModel = config.model.trim().toLowerCase();
-    const preservesReasoningContent = normalizedModel.startsWith("glm-") || mimoTextModels.some((model) => model === normalizedModel);
-    const reasoningContent = preservesReasoningContent && typeof message.reasoning_content === "string" ? message.reasoning_content : undefined;
+    const rawReasoning = typeof message.reasoning_content === "string" ? message.reasoning_content : typeof (message as { reasoning?: unknown }).reasoning === "string" ? (message as { reasoning: string }).reasoning : "";
+    const reasoningContent = rawReasoning || undefined;
+    if (reasoningContent) callbacks?.onReasoning?.(reasoningContent);
 
     const inputTokens = payload.usage?.prompt_tokens || payload.data?.usage?.prompt_tokens;
     calibrateCanvasAgentTokenEstimate(canvasAgentTokenCalibrationKey(config), { systemPrompt, messages, tools }, inputTokens);

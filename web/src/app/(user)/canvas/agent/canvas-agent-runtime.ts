@@ -55,6 +55,7 @@ export type RunCanvasAgentInput = {
     getContext: (state: CanvasAgentState) => CanvasAgentContext;
     executeAction: (action: CanvasAgentAction, signal?: AbortSignal) => Promise<CanvasAgentToolResult>;
     onEvent?: (event: CanvasAgentRuntimeEvent) => void;
+    onReasoning?: (text: string) => void;
     onCheckpoint?: (checkpoint: {
         state: CanvasAgentState;
         protocolMessages: CanvasAgentProtocolMessage[];
@@ -66,6 +67,7 @@ export type RunCanvasAgentInput = {
 
 export type RunCanvasAgentResult = {
     reply: string;
+    reasoning?: string;
     state: CanvasAgentState;
     protocolMessages: CanvasAgentProtocolMessage[];
     contextCheckpoint?: string;
@@ -87,6 +89,7 @@ export async function runCanvasAgent(input: RunCanvasAgentInput): Promise<RunCan
     let toolMode: CanvasAgentToolMode = input.preferredJsonMode || "native";
     let usedJsonFallbackMode = input.preferredJsonMode;
     let hasExecutedActions = false;
+    let lastReasoning = "";
     let protocolError: string | undefined;
     let expectedAction = false;
     let protocolMessages: CanvasAgentProtocolMessage[] = [
@@ -141,6 +144,7 @@ export async function runCanvasAgent(input: RunCanvasAgentInput): Promise<RunCan
             tools: agentTools,
             toolMode,
             signal: input.signal,
+            onReasoning: input.onReasoning,
         });
         let turn: Awaited<ReturnType<typeof requestCanvasAgentTurn>>;
         try {
@@ -151,6 +155,7 @@ export async function runCanvasAgent(input: RunCanvasAgentInput): Promise<RunCan
             turn = await requestTurn();
         }
         toolMode = turn.toolMode;
+        if (turn.reasoningContent) lastReasoning = turn.reasoningContent;
         if (!protocolError && !turn.toolError && toolMode === "native" && !turn.toolCalls.length && turn.content.trim() === CANVAS_AGENT_JSON_FALLBACK_SIGNAL) {
             expectedAction = true;
             toolMode = "structured-json";
@@ -229,11 +234,11 @@ export async function runCanvasAgent(input: RunCanvasAgentInput): Promise<RunCan
             if (!hasExecutedActions && !reply && userLikelyRequestedCanvasAction(input.userText)) {
                 const unsupported = "当前接口没有返回可执行的画布工具指令。请在 Agent 设置中尝试切换 Chat / Responses，或更换支持 Tool Calling 或稳定 JSON 输出的文本模型。";
                 protocolMessages = [...protocolMessages, { role: "assistant" as const, content: unsupported }];
-                return { reply: unsupported, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
+                return { reply: unsupported, reasoning: lastReasoning || undefined, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
             }
             const finalReply = reply || "我已经读取当前画布。请告诉我下一步要继续完善哪一部分。";
             protocolMessages = [...protocolMessages, { role: "assistant" as const, content: finalReply, ...(turn.responseItems?.length ? { responseItems: turn.responseItems } : {}) }];
-            return { reply: finalReply, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
+            return { reply: finalReply, reasoning: lastReasoning || undefined, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
         }
 
         expectedAction = false;
@@ -271,7 +276,7 @@ export async function runCanvasAgent(input: RunCanvasAgentInput): Promise<RunCan
 
     const reply = "本轮已达到安全操作步数上限，当前已完成的节点和任务都已保存。你可以让我继续下一步。";
     protocolMessages = [...protocolMessages, { role: "assistant" as const, content: reply }];
-    return { reply, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
+    return { reply, reasoning: lastReasoning || undefined, state, protocolMessages: persistCanvasAgentProtocolMessages(protocolMessages), contextCheckpoint, jsonFallbackMode: usedJsonFallbackMode };
 }
 
 export function canvasAgentAllowsArrangement(userText: string) {

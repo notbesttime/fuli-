@@ -5,7 +5,7 @@ import { ArrowUp, Brain, FolderOpen, ImageIcon, Menu, Settings2, Square, Upload,
 import { Button, Dropdown, Popover } from "antd";
 
 import { canvasThemes } from "@/lib/canvas-theme";
-import { reasoningLevelLabel, reasoningLevelOptions, reasoningSupportForModel, type ReasoningLevel } from "@/lib/model-reasoning";
+import { reasoningLevelLabel, reasoningLevelOptions, reasoningSupportForModel, resolveReasoningLevel, type ReasoningLevel } from "@/lib/model-reasoning";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasAgentConfig, type CanvasAgentSkillSelection, type CanvasAssistantReference } from "../types";
@@ -62,9 +62,10 @@ export function CanvasAssistantComposer({
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const effectiveConfig = useEffectiveConfig();
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
-    const reasoningLevel = (agentConfig.textReasoningLevel || (agentConfig.textReasoningEnabled ? "medium" : "off")) as ReasoningLevel;
-    const reasoningSupport = reasoningSupportForModel(agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model);
-    const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle";
+    const reasoningModel = agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model;
+    const reasoningLevel = resolveReasoningLevel(reasoningModel, agentConfig) as ReasoningLevel;
+    const reasoningSupport = reasoningSupportForModel(reasoningModel);
+    const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle" || reasoningSupport === "effort";
     const reasoningTitle = reasoningSupport === "fixed" ? "该模型固定开启思考，无法调节" : reasoningSupport === "none" ? "该模型不支持思考强度" : `思考强度：${reasoningLevelLabel(reasoningLevel)}`;
     const textOptions = useMemo(() => {
         const configured = effectiveConfig.textModels?.length ? effectiveConfig.textModels : effectiveConfig.models || [];

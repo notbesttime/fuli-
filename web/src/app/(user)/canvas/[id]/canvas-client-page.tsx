@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent as ReactChangeEvent, DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Globe2, Home, ImageIcon, Images, Layers3, List, Maximize, Menu, Bot, Music2, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Redo2, Settings2, Trash2, Undo2, Upload, Video, Volume2, VolumeX, X } from "lucide-react";
 import { saveAs } from "file-saver";
@@ -24,6 +25,7 @@ import { UserStatusActions } from "@/components/layout/user-status-actions";
 import { isKIEKlingV3Config, kieKlingOmniVariant } from "@/components/video-settings-panel";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { primaryNavigationTools } from "@/constant/navigation-tools";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { cropDataUrl, splitDataUrl, upscaleDataUrl } from "../utils/canvas-image-data";
 import { fitNodeSize, nodeSizeFromRatio } from "../utils/canvas-node-size";
@@ -5418,6 +5420,24 @@ function CanvasTopBar({
                                 {title}
                             </button>
                         )}
+                    </div>
+
+                    <div className="hidden min-w-0 items-center gap-1 md:flex">
+                        <span className="mx-1 h-5 w-px shrink-0" style={{ background: theme.toolbar.border }} />
+                        {primaryNavigationTools.filter((tool) => tool.slug !== "canvas").map((tool) => {
+                            const Icon = tool.icon;
+                            return (
+                                <Link
+                                    key={tool.slug}
+                                    href={`/${tool.slug}`}
+                                    className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs opacity-60 transition hover:opacity-100"
+                                    style={{ color: theme.node.text }}
+                                >
+                                    <Icon className="size-3.5" />
+                                    <span className="whitespace-nowrap">{tool.label}</span>
+                                </Link>
+                            );
+                        })}
                     </div>
                 </div>
 

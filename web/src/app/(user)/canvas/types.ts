@@ -265,6 +265,7 @@ export type CanvasAssistantMessage = {
     id: string;
     role: "user" | "assistant";
     text: string;
+    reasoning?: string;
     status?: CanvasAssistantMessageStatus;
     activity?: string;
     references?: CanvasAssistantReference[];
