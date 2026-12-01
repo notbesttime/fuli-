@@ -453,10 +453,23 @@ function InfiniteCanvasPage({ projectId }: { projectId: string }) {
         },
         [agentConfig, effectiveConfig.quality, effectiveConfig.size, effectiveConfig.videoSize, effectiveConfig.vquality],
     );
-    const agentEffectiveConfig = useMemo(
-        () => ({ ...effectiveConfig, quality: resolvedAgentConfig.imageQuality, size: resolvedAgentConfig.imageSize, vquality: resolvedAgentConfig.videoQuality, videoSize: resolvedAgentConfig.videoSize, count: "1", canvasImageCount: "1" }),
-        [effectiveConfig, resolvedAgentConfig],
-    );
+    const agentEffectiveConfig = useMemo(() => {
+        const textModel = resolvedAgentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model;
+        return {
+            ...effectiveConfig,
+            model: textModel,
+            textModel,
+            textChannelId: resolvedAgentConfig.textModel ? "" : effectiveConfig.textChannelId,
+            imageModel: resolvedAgentConfig.imageModel || effectiveConfig.imageModel,
+            videoModel: resolvedAgentConfig.videoModel || effectiveConfig.videoModel,
+            quality: resolvedAgentConfig.imageQuality,
+            size: resolvedAgentConfig.imageSize,
+            vquality: resolvedAgentConfig.videoQuality,
+            videoSize: resolvedAgentConfig.videoSize,
+            count: "1",
+            canvasImageCount: "1",
+        };
+    }, [effectiveConfig, resolvedAgentConfig]);
 
     const nodesRef = useRef(nodes);
     const previewSourcesRef = useRef(new Map<string, string>());

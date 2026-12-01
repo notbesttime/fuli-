@@ -215,6 +215,9 @@ export type CanvasAgentConfig = {
     mode?: "api" | "codex";
     codexModel?: string;
     codexEffort?: string;
+    textModel?: string;
+    imageModel?: string;
+    videoModel?: string;
     textApiMode: "chat" | "responses";
     textStreaming?: boolean;
     textReasoningEnabled?: boolean;

@@ -10,6 +10,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { isKIESeedreamLayerDecompositionModel } from "@/lib/kie-models";
 import { useThemeStore } from "@/stores/use-theme-store";
 import type { AiConfig } from "@/stores/use-config-store";
+import { CanvasModelSelect } from "./canvas-model-select";
 
 type CanvasImageSettingsPopoverProps = {
     config: AiConfig;
@@ -23,9 +24,12 @@ type CanvasImageSettingsPopoverProps = {
     showSize?: boolean;
     showCount?: boolean;
     buttonIcon?: ReactNode;
+    modelOptions?: string[];
+    currentModel?: string;
+    onModelChange?: (model: string) => void;
 };
 
-export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, placement = "topLeft", showSize = true, showCount = true, buttonIcon }: CanvasImageSettingsPopoverProps) {
+export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, placement = "topLeft", showSize = true, showCount = true, buttonIcon, modelOptions, currentModel, onModelChange }: CanvasImageSettingsPopoverProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const buttonRef = useRef<HTMLSpanElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -65,7 +69,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChang
         };
     }, [onOpenChange, open]);
 
-    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} onConfigChange={onConfigChange} showSize={effectiveShowSize} showCount={effectiveShowCount} /> : null;
+    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} onConfigChange={onConfigChange} showSize={effectiveShowSize} showCount={effectiveShowCount} modelOptions={modelOptions} currentModel={currentModel} onModelChange={onModelChange} /> : null;
 
     return (
         <>
@@ -100,6 +104,9 @@ function ImageSettingsPortal({
     onConfigChange,
     showSize,
     showCount,
+    modelOptions,
+    currentModel,
+    onModelChange,
 }: {
     buttonRect: DOMRect;
     panelRef: RefObject<HTMLDivElement | null>;
@@ -109,6 +116,9 @@ function ImageSettingsPortal({
     onConfigChange: (key: keyof AiConfig, value: string) => void;
     showSize: boolean;
     showCount: boolean;
+    modelOptions?: string[];
+    currentModel?: string;
+    onModelChange?: (model: string) => void;
 }) {
     const width = 356;
     const gap = 8;
@@ -140,7 +150,8 @@ function ImageSettingsPortal({
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
         >
-            <ImageSettingsPanel config={config} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" showSize={showSize} showCount={showCount} />
+            {modelOptions && onModelChange ? <div className="mb-3"><CanvasModelSelect value={currentModel || ""} options={modelOptions} onChange={onModelChange} /></div> : null}
+            <ImageSettingsPanel config={currentModel ? { ...config, model: currentModel } : config} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" showSize={showSize} showCount={showCount} />
         </div>,
         document.body,
     );

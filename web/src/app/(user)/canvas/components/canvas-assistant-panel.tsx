@@ -448,13 +448,14 @@ export function CanvasAssistantPanel({
 
         const requestConfig = {
             ...effectiveConfig,
-            model: effectiveConfig.textModel || effectiveConfig.model,
+            model: agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model,
+            textModel: agentConfig.textModel || effectiveConfig.textModel,
             apiMode: agentConfig.textApiMode,
             textStreaming: agentConfig.textStreaming === true,
             textReasoningEnabled: agentConfig.textReasoningEnabled === true,
             textReasoningLevel: agentConfig.textReasoningLevel,
-            activeChannelId: effectiveConfig.textChannelId || effectiveConfig.activeChannelId,
-            textChannelId: effectiveConfig.textChannelId,
+            activeChannelId: agentConfig.textModel ? effectiveConfig.activeChannelId : effectiveConfig.textChannelId || effectiveConfig.activeChannelId,
+            textChannelId: agentConfig.textModel ? "" : effectiveConfig.textChannelId,
         };
         const jsonToolFallbackKey = [requestConfig.apiMode || "chat", requestConfig.textChannelId || requestConfig.activeChannelId || requestConfig.baseUrl, requestConfig.model].join("|");
         if (mode === "api" && !isAiConfigReady(requestConfig, requestConfig.model)) {

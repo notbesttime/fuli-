@@ -15,6 +15,9 @@ import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { CanvasPromptChipInput } from "./canvas-prompt-chip-input";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
 
+// 模型广场没有返回文本模型时的内置兜底（均在本站白名单内）。
+const builtinTextModels = ["deepseek-ai/DeepSeek-V3.2", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen3.5-35B-A3B", "zai-org/GLM-4.5-Air"];
+
 export type CanvasAssistantComposerProps = {
     prompt: string;
     isRunning: boolean;
@@ -62,8 +65,23 @@ export function CanvasAssistantComposer({
     const reasoningSupport = reasoningSupportForModel(agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model);
     const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle";
     const reasoningTitle = reasoningSupport === "fixed" ? "该模型固定开启思考，无法调节" : reasoningSupport === "none" ? "该模型不支持思考强度" : `思考强度：${reasoningLevelLabel(reasoningLevel)}`;
-    const imageConfig = useMemo(() => ({ ...effectiveConfig, quality: agentConfig.imageQuality, size: agentConfig.imageSize }), [agentConfig.imageQuality, agentConfig.imageSize, effectiveConfig]);
-    const videoConfig = useMemo(() => ({ ...effectiveConfig, activeChannelId: effectiveConfig.videoChannelId || effectiveConfig.activeChannelId, vquality: agentConfig.videoQuality, size: agentConfig.videoSize }), [agentConfig.videoQuality, agentConfig.videoSize, effectiveConfig]);
+    const textOptions = useMemo(() => {
+        const configured = effectiveConfig.textModels?.length ? effectiveConfig.textModels : effectiveConfig.models || [];
+        return configured.length ? configured : builtinTextModels;
+    }, [effectiveConfig.models, effectiveConfig.textModels]);
+    const imageOptions = effectiveConfig.imageModels || [];
+    const videoOptions = effectiveConfig.videoModels || [];
+    const currentTextModel = agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model;
+    const currentImageModel = agentConfig.imageModel || effectiveConfig.imageModel || "";
+    const currentVideoModel = agentConfig.videoModel || effectiveConfig.videoModel || "";
+    const imageConfig = useMemo(
+        () => ({ ...effectiveConfig, model: currentImageModel || effectiveConfig.model, imageModel: currentImageModel, quality: agentConfig.imageQuality, size: agentConfig.imageSize }),
+        [agentConfig.imageQuality, agentConfig.imageSize, currentImageModel, effectiveConfig],
+    );
+    const videoConfig = useMemo(
+        () => ({ ...effectiveConfig, model: currentVideoModel || effectiveConfig.model, videoModel: currentVideoModel, activeChannelId: effectiveConfig.videoChannelId || effectiveConfig.activeChannelId, vquality: agentConfig.videoQuality, size: agentConfig.videoSize }),
+        [agentConfig.videoQuality, agentConfig.videoSize, currentVideoModel, effectiveConfig],
+    );
     const promptReferences = useMemo(() => {
         const seen = new Set<string>();
         return [...(availableReferences || []), ...references.map(assistantToPromptReference)].filter((reference) => {
@@ -114,6 +132,9 @@ export function CanvasAssistantComposer({
                             showCount={false}
                             buttonIcon={<ImageIcon className="size-3.5" />}
                             buttonClassName="!h-8 !max-w-[116px] !justify-start !rounded-full !px-2.5"
+                            modelOptions={imageOptions}
+                            currentModel={currentImageModel}
+                            onModelChange={(model) => onAgentConfigChange({ imageModel: model })}
                             onConfigChange={(key, value) => {
                                 if (key === "quality") onAgentConfigChange({ imageQuality: value });
                                 else if (key === "size") onAgentConfigChange({ imageSize: value });
@@ -125,6 +146,9 @@ export function CanvasAssistantComposer({
                             visualOnly
                             buttonIcon={<Video className="size-3.5" />}
                             buttonClassName="!h-8 !max-w-[124px] !justify-start !rounded-full !px-2.5"
+                            modelOptions={videoOptions}
+                            currentModel={currentVideoModel}
+                            onModelChange={(model) => onAgentConfigChange({ videoModel: model })}
                             onConfigChange={(key, value) => {
                                 if (key === "vquality") onAgentConfigChange({ videoQuality: value });
                                 else if (key === "size") onAgentConfigChange({ videoSize: value });
@@ -132,6 +156,22 @@ export function CanvasAssistantComposer({
                         />
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                        {!codexControls && textOptions.length ? (
+                            <Dropdown
+                                trigger={["click"]}
+                                placement="topRight"
+                                menu={{
+                                    selectable: true,
+                                    selectedKeys: [currentTextModel],
+                                    items: textOptions.map((model) => ({ key: model, label: model })),
+                                    onClick: ({ key }) => onAgentConfigChange({ textModel: key }),
+                                }}
+                            >
+                                <Button type="text" size="small" className="!h-8 !max-w-[150px] !px-2 text-xs" style={{ color: theme.node.text }} title={`文本模型：${currentTextModel || "未选择"}`}>
+                                    <span className="truncate">{shortModelName(currentTextModel)}</span>
+                                </Button>
+                            </Dropdown>
+                        ) : null}
                         {!codexControls ? (
                         <Dropdown
                             trigger={["click"]}
@@ -170,6 +210,11 @@ export function CanvasAssistantComposer({
             </div>
         </div>
     );
+}
+
+function shortModelName(model: string) {
+    const name = (model || "").split("/").pop() || model || "选择模型";
+    return name.length > 22 ? `${name.slice(0, 21)}…` : name;
 }
 
 export function assistantToPromptReference(reference: CanvasAssistantReference): CanvasResourceReference {
