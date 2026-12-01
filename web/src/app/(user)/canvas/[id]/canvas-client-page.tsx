@@ -3886,6 +3886,32 @@ function InfiniteCanvasPage({ projectId }: { projectId: string }) {
                     };
                 }
 
+                if (action.name === "search_library") {
+                    const kind = stringValue("kind") || "all";
+                    const keyword = stringValue("keyword");
+                    const pageSize = typeof args.pageSize === "number" ? Math.min(20, Math.max(1, Math.floor(args.pageSize))) : 8;
+                    try {
+                        const items: Array<Record<string, unknown>> = [];
+                        if (kind !== "asset") {
+                            const { fetchPrompts } = await import("@/services/api/prompts");
+                            const result = await fetchPrompts({ keyword, pageSize });
+                            for (const item of result.items.slice(0, pageSize)) {
+                                items.push({ type: "prompt", id: item.id, title: item.title, tags: item.tags, content: item.prompt.slice(0, 600) });
+                            }
+                        }
+                        if (kind !== "prompt") {
+                            const { fetchAssetLibrary } = await import("@/services/api/assets");
+                            const result = await fetchAssetLibrary({ keyword, pageSize });
+                            for (const item of result.items.slice(0, pageSize)) {
+                                items.push({ type: "asset", id: item.id, title: item.title, kind: item.type, tags: item.tags, description: item.description, url: item.url });
+                            }
+                        }
+                        return { ok: true, kind, keyword, total: items.length, items };
+                    } catch (error) {
+                        return { ok: false, code: "library_search_failed", message: error instanceof Error ? error.message : "搜索提示词/素材失败" };
+                    }
+                }
+
                 if (action.name === "get_node") {
                     const nodeId = stringValue("nodeId");
                     const node = getNode(nodeId);
@@ -5377,13 +5403,13 @@ function CanvasTopBar({
                                     if (event.key === "Enter") onFinishTitleEditing();
                                     if (event.key === "Escape") onCancelTitleEditing();
                                 }}
-                                className="max-w-[280px] bg-transparent p-0 text-left text-lg font-semibold tracking-normal outline-none"
+                                className="max-w-[140px] bg-transparent p-0 text-left text-lg font-semibold tracking-normal outline-none sm:max-w-[280px]"
                                 style={{ color: theme.node.text }}
                             />
                         ) : (
                             <button
                                 type="button"
-                                className="max-w-[280px] truncate border-b border-dashed border-transparent text-left text-lg font-semibold tracking-normal transition hover:border-current"
+                                className="max-w-[140px] truncate border-b border-dashed border-transparent text-left text-lg font-semibold tracking-normal transition hover:border-current sm:max-w-[280px]"
                                 onDoubleClick={onStartTitleEditing}
                                 title="双击修改画布名称"
                             >

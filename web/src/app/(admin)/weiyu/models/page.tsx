@@ -8,14 +8,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AdminBillingMode, AdminModelCost, AdminModelGroup } from "@/services/api/admin";
 import { useAdminModels } from "./use-admin-models";
 
-const billingModeLabels: Record<string, string> = { image: "按张", second: "按秒", request: "按次" };
+const billingModeLabels: Record<string, string> = { image: "按张", second: "按秒", request: "按次", token: "按 token" };
 const billingModeOptions = [
     { label: "按张", value: "image" },
     { label: "按秒", value: "second" },
     { label: "按次", value: "request" },
+    { label: "按 token", value: "token" },
 ];
 
-type CostFormValues = { model: string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number };
+type CostFormValues = { model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
 
 export default function AdminModelsPage() {
     const { costs, groups, creditRate, currency, modelOptions, channelModels, availableModels, defaults, isLoading, isSaving, unitsFor, saveCosts, savePricing, saveDefaults, saveAvailableModels } = useAdminModels();
@@ -107,7 +108,7 @@ export default function AdminModelsPage() {
     const openCostEditor = (index: number | null) => {
         const cost = index === null ? null : rows[index];
         costForm.setFieldsValue({
-            model: cost?.model || "",
+            model: cost?.model ? [cost.model] : [],
             resolution: cost?.resolution || "",
             billingMode: (cost?.billingMode as AdminBillingMode) || "image",
             price: Number(cost?.price) || 0,
@@ -120,6 +121,7 @@ export default function AdminModelsPage() {
             inputPrice: Number(cost?.inputPrice) || 0,
             outputPrice: Number(cost?.outputPrice) || 0,
             cachePrice: Number(cost?.cachePrice) || 0,
+            cacheWritePrice: Number(cost?.cacheWritePrice) || 0,
         });
         setCostEditing({ index });
     };
@@ -127,8 +129,9 @@ export default function AdminModelsPage() {
     const submitCost = async () => {
         const values = await costForm.validateFields();
         const price = Math.max(0, Number(values.price) || 0);
+        const modelName = (Array.isArray(values.model) ? values.model[0] : values.model) || "";
         const next: AdminModelCost = {
-            model: values.model.trim(),
+            model: String(modelName).trim(),
             resolution: (values.resolution || "").trim(),
             billingMode: values.billingMode,
             price,
@@ -141,11 +144,16 @@ export default function AdminModelsPage() {
             inputPrice: Math.max(0, Number(values.inputPrice) || 0),
             outputPrice: Math.max(0, Number(values.outputPrice) || 0),
             cachePrice: Math.max(0, Number(values.cachePrice) || 0),
+            cacheWritePrice: Math.max(0, Number(values.cacheWritePrice) || 0),
         };
         const list = costEditing?.index === null || costEditing?.index === undefined ? [...rows, next] : rows.map((item, index) => (index === costEditing.index ? next : item));
         setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
-        await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
-        setCostEditing(null);
+        try {
+            await saveCosts(list.map((item, position) => ({ ...item, order: position + 1 })));
+            setCostEditing(null);
+        } catch (error) {
+            console.error("保存模型价格失败", error);
+        }
     };
 
     const removeCosts = async (indices: number[]) => {
@@ -530,17 +538,22 @@ export default function AdminModelsPage() {
                         </Col>
                         <Col span={8}>
                             <Form.Item name="inputPrice" label="输入价（元/百万）">
-                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
                             <Form.Item name="outputPrice" label="输出价（元/百万）">
-                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="cachePrice" label="缓存价（元/百万）">
-                                <InputNumber min={0} step={0.01} style={{ width: "100%" }} />
+                            <Form.Item name="cachePrice" label="缓存读取价（元/百万）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="cacheWritePrice" label="缓存写入价（元/百万）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="未填则按输入价" />
                             </Form.Item>
                         </Col>
                         <Col span={24}>

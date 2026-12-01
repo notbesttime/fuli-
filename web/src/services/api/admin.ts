@@ -300,6 +300,7 @@ export type AdminModelCost = {
     inputPrice?: number;
     outputPrice?: number;
     cachePrice?: number;
+    cacheWritePrice?: number;
     vendor?: string;
     tags?: string[];
     desc?: string;

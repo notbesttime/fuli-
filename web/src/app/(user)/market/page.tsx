@@ -272,8 +272,8 @@ export default function MarketPage() {
             <p className="m-0 line-clamp-2 min-h-[32px] text-xs leading-4 text-[var(--ant-color-text-tertiary)]">{entry.model.desc || "暂无描述。"}</p>
             <div className="text-[12px] font-medium text-[var(--ant-color-primary)]">{billingLabel(entry.model.billingMode)}</div>
             {entry.model.billingMode === "token" ? (
-                <div className="grid grid-cols-3 gap-2">
-                    {[{ label: "输入", value: entry.model.inputPrice }, { label: "输出", value: entry.model.outputPrice }, { label: "缓存", value: entry.model.cachePrice }].map((item) => (
+                <div className={`grid gap-2 ${(entry.model.cacheWritePrice || 0) > 0 ? "grid-cols-2" : "grid-cols-3"}`}>
+                    {[{ label: "输入", value: entry.model.inputPrice }, { label: "输出", value: entry.model.outputPrice }, { label: "缓存读", value: entry.model.cachePrice }, ...((entry.model.cacheWritePrice || 0) > 0 ? [{ label: "缓存写", value: entry.model.cacheWritePrice }] : [])].map((item) => (
                         <div key={item.label}>
                             <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{item.label}</div>
                             <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(item.value || 0)}</div>
@@ -477,7 +477,8 @@ export default function MarketPage() {
                                 <>
                                     <Descriptions.Item label="输入价">{formatMarketPrice(detail.model.inputPrice || 0)} 元/百万 tokens</Descriptions.Item>
                                     <Descriptions.Item label="输出价">{formatMarketPrice(detail.model.outputPrice || 0)} 元/百万 tokens</Descriptions.Item>
-                                    <Descriptions.Item label="缓存命中">{formatMarketPrice(detail.model.cachePrice || 0)} 元/百万 tokens</Descriptions.Item>
+                                    <Descriptions.Item label="缓存读取">{formatMarketPrice(detail.model.cachePrice || 0)} 元/百万 tokens</Descriptions.Item>
+                                    {(detail.model.cacheWritePrice || 0) > 0 ? <Descriptions.Item label="缓存写入">{formatMarketPrice(detail.model.cacheWritePrice || 0)} 元/百万 tokens</Descriptions.Item> : null}
                                 </>
                             ) : (
                                 <Descriptions.Item label="单价">{formatMarketPrice(detail.model.basePrice)} {marketBillingUnit(detail.model.billingMode)}</Descriptions.Item>

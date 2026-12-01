@@ -12,6 +12,7 @@ export const CANVAS_AGENT_ACTION_NAMES = [
     "get_connected_nodes",
     "get_generation_config",
     "get_generation_task",
+    "search_library",
     "read_skill_file",
     "set_agent_state",
     "create_primary_script_node",
@@ -107,6 +108,16 @@ export const CANVAS_AGENT_TOOLS: CanvasAgentToolDefinition[] = [
     defineTool("get_generation_config", "读取全局模型和渠道，以及当前画布 Agent 独立保存的图片质量、图片尺寸、视频清晰度、视频尺寸、时长和声音配置。"),
     defineTool("get_generation_task", "读取指定媒体节点的真实生成任务状态。", { nodeId: STRING }, ["nodeId"]),
     defineTool(
+        "search_library",
+        "只读搜索本站的提示词库和素材库（含公开素材），用于给用户找提示词灵感或参考图；返回条目 ID、标题、标签和摘要，不会修改画布。",
+        {
+            kind: { type: "string", enum: ["prompt", "asset", "all"], description: "搜提示词、素材或两者都搜" },
+            keyword: STRING,
+            pageSize: { type: "integer", minimum: 1, maximum: 20 },
+        },
+        [],
+    ),
+    defineTool(
         "set_agent_state",
         "保存当前创作阶段、已确认方案和正式参考，供刷新后继续。",
         {
@@ -197,6 +208,16 @@ export function normalizeCanvasAgentAction(name: unknown, args: unknown, id = na
         case "get_selected_nodes":
         case "get_generation_config":
             break;
+        case "search_library": {
+            const kind = optionalString(input.kind) || "all";
+            if (!["prompt", "asset", "all"].includes(kind)) throw new Error("search_library 的 kind 只能是 prompt / asset / all");
+            normalized = {
+                kind,
+                ...(optionalString(input.keyword) ? { keyword: optionalString(input.keyword) } : {}),
+                pageSize: boundedInteger(input.pageSize, 1, 20) || 8,
+            };
+            break;
+        }
         case "query_canvas_nodes": {
             const nodeType = optionalString(input.type);
             if (nodeType && !NODE_TYPES.includes(nodeType)) throw new Error("无效的节点类型");

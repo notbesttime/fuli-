@@ -22,4 +22,11 @@ func TestTokenUsageCredits(t *testing.T) {
 	if credits := TokenUsageCredits(TokenPrices{}, 100, 100, 0); credits != 0 {
 		t.Fatalf("zero prices should be free, got %v", credits)
 	}
+	// 缓存写入单独计价：未命中部分按 CacheWrite，命中部分按 Cache
+	writePrices := TokenPrices{Input: 2, Output: 3, Cache: 0.00081, CacheWrite: 4, Rate: 1}
+	got = TokenUsageCredits(writePrices, 10000, 0, 4000)
+	// (6000*4 + 4000*0.00081)/1e6 = 0.02400324 -> 6 位小数 0.024003
+	if got != 0.024003 {
+		t.Fatalf("cache write credits=%v want 0.024003", got)
+	}
 }

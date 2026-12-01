@@ -598,7 +598,7 @@ export function CanvasAssistantPanel({
                         <Bot className="size-4" />
                         {view === "history" ? "历史记录" : mode === "codex" ? "Codex" : "创作 Agent"}
                         <Tooltip title={mode === "codex" ? "切换回创作 Agent" : "切换到 Codex"}>
-                            <Button size="small" className="!h-7 !rounded-md !px-2.5 !shadow-none" style={{ font: "inherit", color: theme.node.text, background: "transparent", borderColor: theme.node.stroke }} icon={<ArrowLeftRight className="size-3.5" />} disabled={isRunning} onClick={switchMode}>{mode === "codex" ? "创作 Agent" : "Codex"}</Button>
+                            <Button size="small" className="!h-7 !rounded-md !px-2.5 !shadow-none" style={{ font: "inherit", color: theme.node.text, background: "transparent", borderColor: theme.node.stroke }} icon={<ArrowLeftRight className="size-3.5" />} disabled={isRunning} onClick={switchMode}><span className="hidden sm:inline">{mode === "codex" ? "创作 Agent" : "Codex"}</span></Button>
                         </Tooltip>
                     </div>
                     <div className="flex items-center gap-1">

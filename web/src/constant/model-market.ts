@@ -28,6 +28,7 @@ export type MarketModel = {
     inputPrice?: number;
     outputPrice?: number;
     cachePrice?: number;
+    cacheWritePrice?: number;
     releaseDate?: string;
     order?: number;
 };
@@ -130,6 +131,7 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 inputPrice: Number(base?.inputPrice) || 0,
                 outputPrice: Number(base?.outputPrice) || 0,
                 cachePrice: Number(base?.cachePrice) || 0,
+                cacheWritePrice: Number(base?.cacheWritePrice) || 0,
                 releaseDate: base?.releaseDate || "",
                 order: Number(base?.order) || 0,
                 resolutions,

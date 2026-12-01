@@ -103,10 +103,12 @@ type ModelCost struct {
 	BillingMode string   `json:"billingMode,omitempty"`
 	Price       float64  `json:"price,omitempty"`
 	Credits     float64  `json:"credits"`
-	// token 计费：单位均为「元 / 百万 tokens」，CachePrice 为缓存命中价。
-	InputPrice  float64  `json:"inputPrice,omitempty"`
-	OutputPrice float64  `json:"outputPrice,omitempty"`
-	CachePrice  float64  `json:"cachePrice,omitempty"`
+	// token 计费：单位均为「元 / 百万 tokens」。
+	// CachePrice 为缓存读取（命中）价，CacheWritePrice 为缓存写入（未命中）价。
+	InputPrice      float64 `json:"inputPrice,omitempty"`
+	OutputPrice     float64 `json:"outputPrice,omitempty"`
+	CachePrice      float64 `json:"cachePrice,omitempty"`
+	CacheWritePrice float64 `json:"cacheWritePrice,omitempty"`
 	Vendor      string   `json:"vendor,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
 	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。

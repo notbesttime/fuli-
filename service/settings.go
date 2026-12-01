@@ -475,10 +475,11 @@ func ModelCost(modelName string, userGroup string, resolutions ...string) (float
 
 // TokenPrices 按 token 计费的单价（元/百万 tokens），已乘分组倍率。
 type TokenPrices struct {
-	Input  float64 `json:"input"`
-	Output float64 `json:"output"`
-	Cache  float64 `json:"cache"`
-	Rate   float64 `json:"rate"` // 每算力点对应人民币金额
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	Cache      float64 `json:"cache"`      // 缓存读取（命中）价
+	CacheWrite float64 `json:"cacheWrite"` // 缓存写入（未命中）价
+	Rate       float64 `json:"rate"`       // 每算力点对应人民币金额
 }
 
 // ResolveTokenPricesInContext 从调用分组快照解析 token 单价，避免任务期间价格漂移。
@@ -501,10 +502,11 @@ func ResolveTokenPricesInContext(ctx context.Context, modelName string) (TokenPr
 		rate = 1
 	}
 	return TokenPrices{
-		Input:  math.Round(cost.InputPrice*ratio*10000) / 10000,
-		Output: math.Round(cost.OutputPrice*ratio*10000) / 10000,
-		Cache:  math.Round(cost.CachePrice*ratio*10000) / 10000,
-		Rate:   rate,
+		Input:      math.Round(cost.InputPrice*ratio*1000000) / 1000000,
+		Output:     math.Round(cost.OutputPrice*ratio*1000000) / 1000000,
+		Cache:      math.Round(cost.CachePrice*ratio*1000000) / 1000000,
+		CacheWrite: math.Round(cost.CacheWritePrice*ratio*1000000) / 1000000,
+		Rate:       rate,
 	}, nil
 }
 
@@ -523,7 +525,12 @@ func TokenUsageCredits(prices TokenPrices, promptTokens, completionTokens, cache
 	if cache <= 0 {
 		cache = prices.Input
 	}
-	price := (float64(promptTokens-cachedTokens)*prices.Input + float64(cachedTokens)*cache + float64(completionTokens)*prices.Output) / 1000000
+	// 未命中缓存的那部分输入按「缓存写入价」计费；未配置写入价时回退到输入价。
+	uncached := prices.CacheWrite
+	if uncached <= 0 {
+		uncached = prices.Input
+	}
+	price := (float64(promptTokens-cachedTokens)*uncached + float64(cachedTokens)*cache + float64(completionTokens)*prices.Output) / 1000000
 	credits := math.Round(price/prices.Rate*1000000) / 1000000
 	return credits
 }
