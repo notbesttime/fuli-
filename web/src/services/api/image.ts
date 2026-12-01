@@ -78,7 +78,7 @@ export type CanvasImageTask = {
     error?: { message?: string };
     error_detail?: string;
 };
-export type CanvasImageTaskOptions = { nodeId?: string; source?: "canvas" | "image-workbench" | "workflow"; sourceId?: string; clientTaskId?: string; signal?: AbortSignal; onServerTask?: () => void };
+export type CanvasImageTaskOptions = { nodeId?: string; source?: "canvas" | "image-workbench" | "workflow"; sourceId?: string; clientTaskId?: string; signal?: AbortSignal; onServerTask?: () => void; maskDataUrl?: string };
 
 type ParsedImageResponse = {
     images: GeneratedImage[];
@@ -1202,6 +1202,9 @@ async function createCanvasImageTaskRequest(config: AiConfig & { seedIndex?: num
         if (params.size) formData.set("size", params.size);
         const files = await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) })));
         files.forEach((file) => formData.append("image", file));
+        if (options.maskDataUrl) {
+            formData.append("mask", await dataUrlToFile({ id: "canvas-mask", name: "mask.png", type: "image/png", dataUrl: options.maskDataUrl }));
+        }
         return { method: "POST", headers: tokenHeaders, body: formData };
     }
     if (isAgnesImageModel(config.model)) {

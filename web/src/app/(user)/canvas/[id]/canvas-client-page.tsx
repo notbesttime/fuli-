@@ -2806,10 +2806,12 @@ function InfiniteCanvasPage({ projectId }: { projectId: string }) {
                 return;
             }
             const userPrompt = payload.prompt.trim();
-            const prompt = `${IMAGE_MASK_EDIT_PROMPT_PREFIX}${userPrompt}`;
+            const prompt = payload.useMask
+                ? `只修改遮罩图中白色区域，黑色区域必须保持原样。修改要求：${userPrompt}`
+                : `${IMAGE_MASK_EDIT_PROMPT_PREFIX}${userPrompt}`;
             const childId = nanoid();
             const clientTaskId = `client_image_task_${nanoid()}`;
-            const markedReference = { id: `${node.id}-marked`, name: `image-${node.id}-marked.png`, type: "image/png", dataUrl: payload.markedDataUrl };
+            const markedReference = { id: `${node.id}-marked`, name: `image-${node.id}-marked.png`, type: "image/png", dataUrl: payload.referenceDataUrl || payload.markedDataUrl };
             const generationMetadata = buildImageGenerationMetadata("edit", generationConfig, 1, [markedReference]);
             const childNode: CanvasNodeData = {
                 id: childId,
@@ -2830,7 +2832,7 @@ function InfiniteCanvasPage({ projectId }: { projectId: string }) {
             setSelectedConnectionId(null);
             setDialogNodeId(childId);
             try {
-                const task = await submitNodeTask(childId, clientTaskId, (signal, onServerTask) => createCanvasImageTask(generationConfig, prompt, [markedReference], { signal, onServerTask, nodeId: childId, sourceId: projectId, clientTaskId }));
+                const task = await submitNodeTask(childId, clientTaskId, (signal, onServerTask) => createCanvasImageTask(generationConfig, prompt, [markedReference], { signal, onServerTask, nodeId: childId, sourceId: projectId, clientTaskId, maskDataUrl: payload.useMask ? payload.maskDataUrl : undefined }));
                 if (!isNodeTaskActive(childId, clientTaskId)) return;
                 setNodes((prev) => applyCanvasImageTaskUpdate(prev, childId, task, childNode.metadata?.startedAt || Date.now(), { width: node.width, height: node.height }, clientTaskId));
                 setConnections((prev) => isNodeTaskActive(childId, clientTaskId) ? applyCanvasImageTaskConnections(prev, childId, task) : prev);

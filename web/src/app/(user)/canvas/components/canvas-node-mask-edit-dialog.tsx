@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Button, Input, Modal, Slider } from "antd";
+import { Button, Input, Modal, Slider, Switch } from "antd";
 import { Brush, Eraser, RotateCcw, WandSparkles, X } from "lucide-react";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -11,7 +11,13 @@ import type { AiConfig } from "@/stores/use-config-store";
 
 export type CanvasImageMaskEditPayload = {
     prompt: string;
+    /** 兼容旧流程：涂抹区域画成蓝色标记后的参考图 */
     markedDataUrl: string;
+    /** 实际传给后端的参考图：真遮罩模式为原图，标记模式为标记图 */
+    referenceDataUrl: string;
+    /** 真遮罩模式下的黑白 mask（白=可改，黑=保持） */
+    maskDataUrl?: string;
+    useMask: boolean;
     model: string;
     channelId?: string;
 };
@@ -32,6 +38,7 @@ export function CanvasNodeMaskEditDialog({
     onMissingConfig,
     onClose,
     onConfirm,
+    enableTrueMask = true,
 }: {
     dataUrl: string;
     open: boolean;
@@ -42,6 +49,7 @@ export function CanvasNodeMaskEditDialog({
     onMissingConfig: () => void;
     onClose: () => void;
     onConfirm: (payload: CanvasImageMaskEditPayload) => void;
+    enableTrueMask?: boolean;
 }) {
     const maskCanvasRef = useRef<HTMLCanvasElement>(null);
     const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -52,6 +60,8 @@ export function CanvasNodeMaskEditDialog({
     const [mode, setMode] = useState<DrawMode>("paint");
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const maskCapable = enableTrueMask && supportsTrueMaskModel(model);
+    const [useMask, setUseMask] = useState(maskCapable);
 
     useEffect(() => {
         if (!open) return;
@@ -60,8 +70,9 @@ export function CanvasNodeMaskEditDialog({
         setMode("paint");
         setError("");
         setSubmitting(false);
+        setUseMask(supportsTrueMaskModel(model));
         void readImageMeta(dataUrl).then(setImage);
-    }, [dataUrl, open]);
+    }, [dataUrl, open, model]);
 
     useEffect(() => {
         clearCanvas(maskCanvasRef.current);
@@ -126,9 +137,11 @@ export function CanvasNodeMaskEditDialog({
         if (!canvasHasPaint(canvas)) return setError("请先涂抹局部区域");
         setSubmitting(true);
         try {
-            onConfirm({ prompt: nextPrompt, markedDataUrl: await buildMarkedReference(dataUrl, canvas), model, channelId });
+            const markedDataUrl = await buildMarkedReference(dataUrl, canvas);
+            const maskDataUrl = useMask ? buildMaskImage(canvas) : undefined;
+            onConfirm({ prompt: nextPrompt, markedDataUrl, referenceDataUrl: useMask ? dataUrl : markedDataUrl, maskDataUrl, useMask, model, channelId });
         } catch {
-            setError("生成标记参考图失败");
+            setError("生成遮罩参考图失败");
         } finally {
             setSubmitting(false);
         }
@@ -195,6 +208,18 @@ export function CanvasNodeMaskEditDialog({
                         />
                         {error ? <div className="text-xs font-medium text-[#ef4444]">{error}</div> : null}
                     </div>
+
+                    {enableTrueMask ? (
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-medium opacity-75">标准遮罩（只重绘涂抹区域）</span>
+                                <Switch size="small" checked={useMask} onChange={setUseMask} />
+                            </div>
+                            <div className="text-xs leading-4 opacity-55">
+                                {maskCapable ? "当前模型支持标准 mask：没涂抹的区域不会被重绘，最适合局部微调。" : "当前模型可能不支持标准 mask；关闭时改用蓝色标记图，兼容所有模型。"}
+                            </div>
+                        </div>
+                    ) : null}
 
                     <div className="space-y-2">
                         <div className="text-sm font-medium opacity-75">模型</div>
@@ -296,6 +321,27 @@ function drawDashedMaskBorder(context: CanvasRenderingContext2D, maskCanvas: HTM
 
 function isMaskEdge(data: Uint8ClampedArray, width: number, x: number, y: number, step: number) {
     return data[((y - step) * width + x) * 4 + 3] === 0 || data[((y + step) * width + x) * 4 + 3] === 0 || data[(y * width + x - step) * 4 + 3] === 0 || data[(y * width + x + step) * 4 + 3] === 0;
+}
+
+export function supportsTrueMaskModel(model: string) {
+    const name = (model || "").toLowerCase();
+    return name.includes("gpt-image") || name.includes("dall-e") || name.includes("dalle");
+}
+
+function buildMaskImage(selectionCanvas: HTMLCanvasElement) {
+    const { width, height } = selectionCanvas;
+    const mask = document.createElement("canvas");
+    mask.width = width;
+    mask.height = height;
+    const context = mask.getContext("2d");
+    if (!context) return selectionCanvas.toDataURL("image/png");
+    // OpenAI 系 /images/edits 约定：mask 的透明区域 = 允许修改的区域。
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.globalCompositeOperation = "destination-out";
+    context.drawImage(selectionCanvas, 0, 0);
+    context.globalCompositeOperation = "source-over";
+    return mask.toDataURL("image/png");
 }
 
 async function buildMarkedReference(sourceDataUrl: string, selectionCanvas: HTMLCanvasElement) {

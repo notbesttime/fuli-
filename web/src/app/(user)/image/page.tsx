@@ -1415,6 +1415,7 @@ export default function ImagePage() {
                     onMissingConfig={() => openConfigDialog(true)}
                     onClose={() => setMaskEditTarget((value) => value ? { ...value, open: false } : value)}
                     onConfirm={(payload) => void submitMaskEdit(payload)}
+                    enableTrueMask={false}
                 />
             ) : null}
             <Modal title="删除生成记录" open={deleteConfirmOpen} onCancel={() => setDeleteConfirmOpen(false)} onOk={deleteSelectedLogs} okText="删除" okButtonProps={{ danger: true }} cancelText="取消">
