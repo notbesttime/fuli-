@@ -53,7 +53,7 @@ export const marketBillingModeLabels: Record<MarketBillingMode, string> = {
     image: "按张",
     second: "按秒",
     request: "按次",
-    token: "按 Token",
+    token: "按量计费",
 };
 
 export function marketBillingUnit(mode: MarketBillingMode) {

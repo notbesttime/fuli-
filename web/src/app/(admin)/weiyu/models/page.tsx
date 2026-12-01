@@ -8,12 +8,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AdminBillingMode, AdminModelCost, AdminModelGroup } from "@/services/api/admin";
 import { useAdminModels } from "./use-admin-models";
 
-const billingModeLabels: Record<string, string> = { image: "按张", second: "按秒", request: "按次", token: "按 token" };
+const billingModeLabels: Record<string, string> = { image: "按张", second: "按秒", request: "按次", token: "按量计费" };
 const billingModeOptions = [
     { label: "按张", value: "image" },
     { label: "按秒", value: "second" },
     { label: "按次", value: "request" },
-    { label: "按 token", value: "token" },
+    { label: "按量计费（token）", value: "token" },
 ];
 
 type CostFormValues = { model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };

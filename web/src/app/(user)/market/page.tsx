@@ -155,7 +155,7 @@ export default function MarketPage() {
     const visibleGroups = [...groups].filter((group) => visibleGroupIds.has(group.id)).sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
     const vendors = [...new Set(listings.map(({ model }) => marketPlatform(model)))].sort((a, b) => a.localeCompare(b));
     const endpoints = [...new Set(models.map((model) => model.kind))];
-    const billingModes: MarketBillingMode[] = ["image", "second", "request"];
+    const billingModes: MarketBillingMode[] = ["image", "second", "request", "token"];
     const visibleModelCount = new Set(filteredListings.map(({ model }) => model.model)).size;
     const totalModelCount = models.length;
     const filtering = vendorFilter !== "all" || groupFilter !== "all" || billingFilter !== "all" || endpointFilter !== "all" || deferredKeyword.trim() !== "";
