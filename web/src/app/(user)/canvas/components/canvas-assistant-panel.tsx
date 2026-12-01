@@ -454,7 +454,7 @@ export function CanvasAssistantPanel({
             textStreaming: agentConfig.textStreaming === true,
             textReasoningEnabled: agentConfig.textReasoningEnabled === true,
             textReasoningLevel: agentConfig.textReasoningLevel,
-            activeChannelId: agentConfig.textModel ? effectiveConfig.activeChannelId : effectiveConfig.textChannelId || effectiveConfig.activeChannelId,
+            activeChannelId: agentConfig.textModel ? "" : effectiveConfig.textChannelId || effectiveConfig.activeChannelId,
             textChannelId: agentConfig.textModel ? "" : effectiveConfig.textChannelId,
         };
         const jsonToolFallbackKey = [requestConfig.apiMode || "chat", requestConfig.textChannelId || requestConfig.activeChannelId || requestConfig.baseUrl, requestConfig.model].join("|");
