@@ -10,10 +10,6 @@ export type MarketPriceTier = {
     outputPrice: number;
     cachePrice: number;
     cacheWritePrice: number;
-    officialInputPrice: number;
-    officialOutputPrice: number;
-    officialCachePrice: number;
-    officialCacheWritePrice: number;
 };
 
 export type MarketGroupPrice = {
@@ -162,10 +158,6 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                     outputPrice: Number(tier.outputPrice) || 0,
                     cachePrice: Number(tier.cachePrice) || 0,
                     cacheWritePrice: Number(tier.cacheWritePrice) || 0,
-                    officialInputPrice: Number(tier.officialInputPrice) || 0,
-                    officialOutputPrice: Number(tier.officialOutputPrice) || 0,
-                    officialCachePrice: Number(tier.officialCachePrice) || 0,
-                    officialCacheWritePrice: Number(tier.officialCacheWritePrice) || 0,
                 })),
                 releaseDate: base?.releaseDate || "",
                 order: Number(base?.order) || 0,

@@ -19,7 +19,7 @@ const billingModeOptions = [
 const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "可识图", "推理", "代码", "通用", "旗舰", "快速", "低价", "长文本", "中文", "工具调用"];
 const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
 
-type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number; officialInputPrice?: number; officialOutputPrice?: number; officialCachePrice?: number; officialCacheWritePrice?: number };
+type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number };
 type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
 
 export default function AdminModelsPage() {
@@ -168,10 +168,6 @@ export default function AdminModelsPage() {
                     outputPrice: Math.max(0, Number(tier.outputPrice) || 0),
                     cachePrice: Math.max(0, Number(tier.cachePrice) || 0),
                     cacheWritePrice: Math.max(0, Number(tier.cacheWritePrice) || 0),
-                    officialInputPrice: Math.max(0, Number(tier.officialInputPrice) || 0),
-                    officialOutputPrice: Math.max(0, Number(tier.officialOutputPrice) || 0),
-                    officialCachePrice: Math.max(0, Number(tier.officialCachePrice) || 0),
-                    officialCacheWritePrice: Math.max(0, Number(tier.officialCacheWritePrice) || 0),
                 }))
                 .filter((tier) => tier.key),
         };
@@ -641,16 +637,28 @@ export default function AdminModelsPage() {
                                                 icon={<PlusOutlined />}
                                                 onClick={() => {
                                                     if (!fields.length) {
-                                                        add({ key: "0_272k", description: "完整输入长度 ≤ 272K", maxInputTokens: 272000 });
+                                                        // 第一档默认沿用上面的「显示价」（实际计费价）
+                                                        add({
+                                                            key: "0_272k",
+                                                            description: "完整输入长度 ≤ 272K",
+                                                            maxInputTokens: 272000,
+                                                            inputPrice: Number(costForm.getFieldValue("officialInputPrice")) || Number(costForm.getFieldValue("inputPrice")) || 0,
+                                                            outputPrice: Number(costForm.getFieldValue("officialOutputPrice")) || Number(costForm.getFieldValue("outputPrice")) || 0,
+                                                            cachePrice: Number(costForm.getFieldValue("officialCachePrice")) || Number(costForm.getFieldValue("cachePrice")) || 0,
+                                                            cacheWritePrice: Number(costForm.getFieldValue("officialCacheWritePrice")) || Number(costForm.getFieldValue("cacheWritePrice")) || 0,
+                                                        });
                                                         return;
                                                     }
                                                     const previous = costForm.getFieldValue(["tiers", fields[fields.length - 1].name]) || {};
                                                     const previousMax = Number(previous.maxInputTokens) || 0;
-                                                    const previousLabel = previousMax > 0 ? `${Math.round(previousMax / 1000)}k` : "上一档";
                                                     add({
                                                         key: previousMax > 0 ? `${Math.round(previousMax / 1000)}k_模型上限` : "tier_2",
                                                         description: previousMax > 0 ? `完整输入长度 > ${Math.round(previousMax / 1000)}K` : "",
                                                         maxInputTokens: 0,
+                                                        inputPrice: Number(previous.inputPrice) || 0,
+                                                        outputPrice: Number(previous.outputPrice) || 0,
+                                                        cachePrice: Number(previous.cachePrice) || 0,
+                                                        cacheWritePrice: Number(previous.cacheWritePrice) || 0,
                                                     });
                                                 }}
                                             >

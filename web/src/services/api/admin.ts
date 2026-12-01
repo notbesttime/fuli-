@@ -298,10 +298,6 @@ export type AdminModelPriceTier = {
     outputPrice?: number;
     cachePrice?: number;
     cacheWritePrice?: number;
-    officialInputPrice?: number;
-    officialOutputPrice?: number;
-    officialCachePrice?: number;
-    officialCacheWritePrice?: number;
 };
 
 export type AdminModelCost = {

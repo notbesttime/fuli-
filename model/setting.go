@@ -105,11 +105,6 @@ type ModelPriceTier struct {
 	OutputPrice     float64 `json:"outputPrice,omitempty"`
 	CachePrice      float64 `json:"cachePrice,omitempty"`
 	CacheWritePrice float64 `json:"cacheWritePrice,omitempty"`
-	// 官方显示价（仅用于模型广场展示参考，不参与扣费）；留空则展示标准价。
-	OfficialInputPrice      float64 `json:"officialInputPrice,omitempty"`
-	OfficialOutputPrice     float64 `json:"officialOutputPrice,omitempty"`
-	OfficialCachePrice      float64 `json:"officialCachePrice,omitempty"`
-	OfficialCacheWritePrice float64 `json:"officialCacheWritePrice,omitempty"`
 }
 
 // ModelCost 模型计费配置。Price 的单位由 BillingMode 决定，均为人民币参考价。
