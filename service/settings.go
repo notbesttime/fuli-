@@ -72,6 +72,12 @@ func SaveSettings(settings model.Settings) (model.Settings, error) {
 	keepPrivateAPIKeys(&settings, saved)
 	keepPrivateAuthSecrets(&settings, saved)
 	keepPrivateStorageSecrets(&settings, saved)
+	// 白名单随渠道自动流转：新增渠道/模型自动加入，删除或停用自动移除，同时保留管理员手动移除的结果。
+	settings.Public.ModelChannel.AvailableModels = syncAvailableModelsWithChannels(
+		settings.Public.ModelChannel.AvailableModels,
+		enabledChannelModels(saved.Private.Channels),
+		enabledChannelModels(settings.Private.Channels),
+	)
 	settings = normalizeSettings(settings)
 	for i := range settings.Public.Announcements {
 		if settings.Public.Announcements[i].ID == "" {
@@ -948,6 +954,49 @@ func enabledChannelModels(channels []model.ModelChannel) []string {
 		models = append(models, channel.Models...)
 	}
 	return uniqueModelNames(models)
+}
+
+// syncAvailableModelsWithChannels 让可用模型白名单随渠道变化自动增删：
+// 新增的已启用模型自动加入，已不可用的模型自动移除，管理员手动移除的模型保持移除。
+func syncAvailableModelsWithChannels(stored []string, previous []string, current []string) []string {
+	if len(stored) == 0 {
+		return stored // 留空表示全部展示
+	}
+	currentSet := make(map[string]struct{}, len(current))
+	for _, modelName := range current {
+		currentSet[modelName] = struct{}{}
+	}
+	previousSet := make(map[string]struct{}, len(previous))
+	for _, modelName := range previous {
+		previousSet[modelName] = struct{}{}
+	}
+	result := make([]string, 0, len(stored)+len(current))
+	seen := make(map[string]struct{}, len(stored)+len(current))
+	appendModel := func(modelName string) {
+		if modelName == "" {
+			return
+		}
+		if _, exists := currentSet[modelName]; !exists {
+			return
+		}
+		if _, exists := seen[modelName]; exists {
+			return
+		}
+		seen[modelName] = struct{}{}
+		result = append(result, modelName)
+	}
+	// 保留原有白名单里仍然可用的模型（手动移除的不在此列，因此不会回来）。
+	for _, modelName := range stored {
+		appendModel(modelName)
+	}
+	// 本次新出现的已启用模型自动加入。
+	for _, modelName := range current {
+		if _, existed := previousSet[modelName]; existed {
+			continue
+		}
+		appendModel(modelName)
+	}
+	return result
 }
 
 func filterEnabledModels(models []string, options []string) []string {

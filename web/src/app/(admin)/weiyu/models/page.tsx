@@ -58,7 +58,8 @@ export default function AdminModelsPage() {
     );
     useEffect(() => {
         defaultForm.setFieldsValue({ ...defaults, availableModels });
-    }, [availableModels, defaultForm, defaults]);
+        // 只在服务端值真正变化时回填，避免编辑时被每次渲染重置。
+    }, [availableModels, defaultForm, defaults.defaultModel, defaults.defaultImageModel, defaults.defaultVideoModel, defaults.defaultTextModel]);
 
     const flushSave = async () => {
         const payload = pendingRef.current;

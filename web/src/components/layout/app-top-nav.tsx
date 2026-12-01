@@ -22,7 +22,33 @@ export function AppTopNav() {
     return (
         <>
             {!hideHeader && <AnnouncementBanner />}
-            {!hideHeader ? (
+            {hideHeader ? (
+                <header className="hide-scrollbar flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-stone-200 bg-background/90 px-3 backdrop-blur-xl dark:border-stone-800">
+                    <Link href="/" className="mr-1 flex shrink-0 items-center gap-2 text-sm font-semibold leading-none tracking-tight text-stone-950 dark:text-stone-100">
+                        <span
+                            className="size-4 shrink-0 bg-current"
+                            style={{
+                                mask: "url(/logo.svg) center / contain no-repeat",
+                                WebkitMask: "url(/logo.svg) center / contain no-repeat",
+                            }}
+                        />
+                        福鲤绘
+                    </Link>
+                    {primaryNavigationTools.filter((tool) => tool.slug !== "canvas").map((tool) => {
+                        const Icon = tool.icon;
+                        return (
+                            <Link
+                                key={tool.slug}
+                                href={`/${tool.slug}`}
+                                className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-stone-500 transition hover:bg-stone-100 hover:text-stone-950 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
+                            >
+                                <Icon className="size-3.5" />
+                                <span className="whitespace-nowrap">{tool.label}</span>
+                            </Link>
+                        );
+                    })}
+                </header>
+            ) : !hideHeader ? (
                 <header className="sticky top-0 z-20 h-16 shrink-0 border-b border-stone-200 bg-background/90 backdrop-blur-xl dark:border-stone-800">
                     <div className="mx-auto flex h-full max-w-7xl items-stretch justify-between gap-5 px-6">
                         <div className="flex min-w-0 items-center">

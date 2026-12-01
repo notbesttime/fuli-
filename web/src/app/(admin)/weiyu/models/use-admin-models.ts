@@ -27,7 +27,7 @@ export function useAdminModels() {
         return Array.from(new Set(channels.filter((channel) => channel.enabled).flatMap((channel) => channel.models || []).filter(Boolean)));
     }, [settings]);
 
-    const availableModels = modelChannel?.availableModels || [];
+    const availableModels = useMemo(() => modelChannel?.availableModels || [], [modelChannel]);
     const modelOptions = useMemo(() => Array.from(new Set([...availableModels, ...channelModels, ...costs.map((cost) => cost.model).filter(Boolean)])).sort(), [availableModels, channelModels, costs]);
 
     const saveMutation = useMutation({
