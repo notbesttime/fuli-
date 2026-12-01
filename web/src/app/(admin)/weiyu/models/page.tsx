@@ -606,7 +606,7 @@ export default function AdminModelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={24}>
-                            <Form.Item label="动态分档定价（可选）" extra="按本次输入 token 长度命中不同档位；最大输入 token 填 0 表示最后一档不限。留空则使用上面的基础价。">
+                            <Form.Item label="动态分档定价（可选）" extra="按本次输入 token 长度命中不同档位；档位价格就是实际计费价。最大输入 token 填 0 表示最后一档不限。留空则使用上面的基础显示价。">
                                 <Form.List name="tiers">
                                     {(fields, { add, remove }) => (
                                         <Flex vertical gap={8}>
@@ -621,29 +621,17 @@ export default function AdminModelsPage() {
                                                     <Form.Item {...restField} name={[name, "maxInputTokens"]} label="最大输入 token" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={1000} style={{ width: 130 }} placeholder="0=不限" />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "inputPrice"]} label="标准输入" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    <Form.Item {...restField} name={[name, "inputPrice"]} label="输入（计费）" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 110 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "outputPrice"]} label="标准输出" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    <Form.Item {...restField} name={[name, "outputPrice"]} label="输出（计费）" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 110 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "cachePrice"]} label="标准缓存读" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
+                                                    <Form.Item {...restField} name={[name, "cachePrice"]} label="缓存读（计费）" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 110 }} />
                                                     </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="标准缓存写" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
-                                                    </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "officialInputPrice"]} label="显示输入" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
-                                                    </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "officialOutputPrice"]} label="显示输出" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
-                                                    </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "officialCachePrice"]} label="显示缓存读" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
-                                                    </Form.Item>
-                                                    <Form.Item {...restField} name={[name, "officialCacheWritePrice"]} label="显示缓存写" style={{ marginBottom: 0 }}>
-                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
+                                                    <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="缓存写（计费）" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 110 }} />
                                                     </Form.Item>
                                                     <Button type="text" danger icon={<MinusCircleOutlined />} onClick={() => remove(name)} />
                                                 </Flex>

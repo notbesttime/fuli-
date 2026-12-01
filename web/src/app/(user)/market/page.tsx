@@ -517,16 +517,16 @@ export default function MarketPage() {
                                                 <tr key={tier.key} className="border-t" style={{ borderColor: "var(--ant-color-border)" }}>
                                                     <td className="px-3 py-2"><span className="rounded bg-[var(--ant-color-primary-bg)] px-2 py-0.5 text-[11px] text-[var(--ant-color-primary)]">{tier.key}</span></td>
                                                     <td className="px-3 py-2 text-[var(--ant-color-text-secondary)]">{tier.description || (tier.maxInputTokens ? `完整输入长度 ≤ ${tier.maxInputTokens} tokens` : "不限")}</td>
-                                                    <td className="px-3 py-2"><div>¥{formatMarketPrice(tier.officialInputPrice || tier.inputPrice)}</div><div className="text-[10px] opacity-55">标准 ¥{formatMarketPrice(tier.inputPrice)}</div></td>
-                                                    <td className="px-3 py-2"><div>¥{formatMarketPrice(tier.officialOutputPrice || tier.outputPrice)}</div><div className="text-[10px] opacity-55">标准 ¥{formatMarketPrice(tier.outputPrice)}</div></td>
-                                                    <td className="px-3 py-2"><div>¥{formatMarketPrice(tier.officialCachePrice || tier.cachePrice)}</div><div className="text-[10px] opacity-55">标准 ¥{formatMarketPrice(tier.cachePrice)}</div></td>
-                                                    <td className="px-3 py-2"><div>¥{formatMarketPrice(tier.officialCacheWritePrice || tier.cacheWritePrice)}</div><div className="text-[10px] opacity-55">标准 ¥{formatMarketPrice(tier.cacheWritePrice)}</div></td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.inputPrice)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.outputPrice)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cachePrice)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cacheWritePrice)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">大号数字为显示价（实际计费），小字为标准价（官网参考）；实际扣费 = 显示价 × 所选调用分组倍率。</div>
+                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">大号数字为显示价（实际计费），小字为标准价（官网参考）；实际扣费 = 显示价（或命中档位价格）× 所选调用分组倍率。</div>
                             </div>
                         ) : null}
                         {detail.model.billingMode === "token" ? (

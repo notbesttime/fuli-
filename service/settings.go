@@ -555,25 +555,18 @@ func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTo
 		cacheWrite = cost.OfficialCacheWritePrice
 	}
 	if promptTokens >= 0 {
+		// 动态档位只需要实际计费价（不再区分标准/显示）。
 		if tier, hit := modelPriceTierForPrompt(cost.Tiers, promptTokens); hit {
-			if tier.OfficialInputPrice > 0 {
-				input = tier.OfficialInputPrice
-			} else if tier.InputPrice > 0 {
+			if tier.InputPrice > 0 {
 				input = tier.InputPrice
 			}
-			if tier.OfficialOutputPrice > 0 {
-				output = tier.OfficialOutputPrice
-			} else if tier.OutputPrice > 0 {
+			if tier.OutputPrice > 0 {
 				output = tier.OutputPrice
 			}
-			if tier.OfficialCachePrice > 0 {
-				cache = tier.OfficialCachePrice
-			} else if tier.CachePrice > 0 {
+			if tier.CachePrice > 0 {
 				cache = tier.CachePrice
 			}
-			if tier.OfficialCacheWritePrice > 0 {
-				cacheWrite = tier.OfficialCacheWritePrice
-			} else if tier.CacheWritePrice > 0 {
+			if tier.CacheWritePrice > 0 {
 				cacheWrite = tier.CacheWritePrice
 			}
 		}
