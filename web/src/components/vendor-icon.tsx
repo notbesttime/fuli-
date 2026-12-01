@@ -1,7 +1,7 @@
 // 厂商图标：使用本地化的真实品牌 logo（来自 simple-icons / 各厂商官网 favicon）。
 const logoMap: Array<{ match: string[]; src: string; name: string }> = [
     { match: ["deepseek", "深度求索"], src: "/vendors/deepseek.svg", name: "DeepSeek" },
-    { match: ["qwen", "通义", "tongyi"], src: "/vendors/qwen.svg", name: "Qwen" },
+    { match: ["qwen", "通义", "tongyi", "阿里巴巴", "alibaba"], src: "/vendors/qwen.svg", name: "Qwen" },
     { match: ["glm", "zhipu", "智谱", "bigmodel"], src: "/vendors/zhipu.png", name: "GLM" },
     { match: ["claude", "anthropic"], src: "/vendors/anthropic.svg", name: "Claude" },
     { match: ["gpt", "openai", "GPT生图"], src: "/vendors/openai.png", name: "GPT" },

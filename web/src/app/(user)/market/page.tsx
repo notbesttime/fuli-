@@ -275,10 +275,10 @@ export default function MarketPage() {
             {entry.model.billingMode === "token" ? (
                 <div className={`grid gap-2 ${(entry.model.cacheWritePrice || 0) > 0 ? "grid-cols-2" : "grid-cols-3"}`}>
                     {[
-                        { label: "输入", display: entry.model.officialInputPrice || entry.model.inputPrice, standard: entry.model.inputPrice },
-                        { label: "输出", display: entry.model.officialOutputPrice || entry.model.outputPrice, standard: entry.model.outputPrice },
-                        { label: "缓存读", display: entry.model.officialCachePrice || entry.model.cachePrice, standard: entry.model.cachePrice },
-                        ...((entry.model.cacheWritePrice || 0) > 0 ? [{ label: "缓存写", display: entry.model.officialCacheWritePrice || entry.model.cacheWritePrice, standard: entry.model.cacheWritePrice }] : []),
+                        { label: "输入", display: (entry.model.officialInputPrice || entry.model.inputPrice) * entry.group.ratio, standard: entry.model.inputPrice },
+                        { label: "输出", display: (entry.model.officialOutputPrice || entry.model.outputPrice) * entry.group.ratio, standard: entry.model.outputPrice },
+                        { label: "缓存读", display: (entry.model.officialCachePrice || entry.model.cachePrice) * entry.group.ratio, standard: entry.model.cachePrice },
+                        ...((entry.model.cacheWritePrice || 0) > 0 ? [{ label: "缓存写", display: (entry.model.officialCacheWritePrice || entry.model.cacheWritePrice) * entry.group.ratio, standard: entry.model.cacheWritePrice }] : []),
                     ].map((item) => (
                         <div key={item.label}>
                             <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{item.label}</div>
@@ -322,15 +322,15 @@ export default function MarketPage() {
     );
 
     const renderGroupSection = (group: (typeof visibleGroups)[number]) => {
-        const groupListings = filteredListings.filter((entry) => entry.group.id === group.id);
-        const availableCount = groupListings.filter((entry) => entry.group.available).length;
+        const groupListings = filteredListings.filter((entry) => entry.group.id === group.id && entry.group.available);
+        const availableCount = groupListings.length;
         return (
             <section key={group.id} className="overflow-hidden rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]">
                 <header className="border-b border-[var(--ant-color-border-secondary)] px-4 py-4 sm:px-5">
                     <div className="flex flex-wrap items-center gap-2">
                         <h2 className="m-0 break-words text-base font-semibold">{group.name}</h2>
                         <SmallTag>×{formatRatio(group.ratio)}</SmallTag>
-                        <Typography.Text type="secondary" className="text-xs">{availableCount}/{groupListings.length} 个模型可用</Typography.Text>
+                        <Typography.Text type="secondary" className="text-xs">{availableCount} 个模型</Typography.Text>
                     </div>
                     {group.desc ? <p className="mb-0 mt-2 whitespace-pre-wrap text-sm text-[var(--ant-color-text-secondary)]">{group.desc}</p> : null}
                 </header>
@@ -484,8 +484,8 @@ export default function MarketPage() {
                                     <Descriptions.Item label="官方定价（标准价）">
                                         输入 {formatMarketPrice(detail.model.inputPrice || 0)} · 输出 {formatMarketPrice(detail.model.outputPrice || 0)} · 缓存读 {formatMarketPrice(detail.model.cachePrice || 0)} · 缓存写 {formatMarketPrice(detail.model.cacheWritePrice || 0)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
                                     </Descriptions.Item>
-                                    <Descriptions.Item label="基础定价（显示价）">
-                                        输入 {formatMarketPrice(detail.model.officialInputPrice || detail.model.inputPrice || 0)} · 输出 {formatMarketPrice(detail.model.officialOutputPrice || detail.model.outputPrice || 0)} · 缓存读 {formatMarketPrice(detail.model.officialCachePrice || detail.model.cachePrice || 0)} · 缓存写 {formatMarketPrice(detail.model.officialCacheWritePrice || detail.model.cacheWritePrice || 0)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
+                                    <Descriptions.Item label={`本分组定价（×${formatRatio(detail.group.ratio)}）`}>
+                                        输入 {formatMarketPrice((detail.model.officialInputPrice || detail.model.inputPrice || 0) * detail.group.ratio)} · 输出 {formatMarketPrice((detail.model.officialOutputPrice || detail.model.outputPrice || 0) * detail.group.ratio)} · 缓存读 {formatMarketPrice((detail.model.officialCachePrice || detail.model.cachePrice || 0) * detail.group.ratio)} · 缓存写 {formatMarketPrice((detail.model.officialCacheWritePrice || detail.model.cacheWritePrice || 0) * detail.group.ratio)} <span className="text-[11px] opacity-60">元/百万 tokens</span>
                                     </Descriptions.Item>
                                 </>
                             ) : (
@@ -516,16 +516,16 @@ export default function MarketPage() {
                                                 <tr key={tier.key} className="border-t" style={{ borderColor: "var(--ant-color-border)" }}>
                                                     <td className="px-3 py-2"><span className="rounded bg-[var(--ant-color-primary-bg)] px-2 py-0.5 text-[11px] text-[var(--ant-color-primary)]">{tier.key}</span></td>
                                                     <td className="px-3 py-2 text-[var(--ant-color-text-secondary)]">{tier.description || (tier.maxInputTokens ? `完整输入长度 ≤ ${tier.maxInputTokens} tokens` : "不限")}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.inputPrice)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.outputPrice)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cachePrice)}</td>
-                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cacheWritePrice)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.inputPrice * detail.group.ratio)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.outputPrice * detail.group.ratio)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cachePrice * detail.group.ratio)}</td>
+                                                    <td className="px-3 py-2">¥{formatMarketPrice(tier.cacheWritePrice * detail.group.ratio)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">档位价格为实际计费价；实际扣费 = 命中档位价 × 所选调用分组倍率。</div>
+                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">档位价格为官网基准价；实际扣费 = 命中档位价 × 所选调用分组倍率。</div>
                             </div>
                         ) : null}
 
