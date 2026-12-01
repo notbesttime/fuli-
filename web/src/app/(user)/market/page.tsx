@@ -150,8 +150,18 @@ export default function MarketPage() {
         endpoint: endpointFilter,
         keyword: deferredKeyword,
     }), [vendorFilter, groupFilter, billingFilter, endpointFilter, deferredKeyword]);
-    const filteredListings = useMemo(() => filterMarketListings(listings, filters), [listings, filters]);
-    const visibleGroupIds = useMemo(() => new Set(filteredListings.map((entry) => entry.group.id)), [filteredListings]);
+    const flatListings = useMemo<MarketListing[]>(() => {
+        return models.flatMap((model) => {
+            const available = model.prices.filter((price) => price.available);
+            if (!available.length) return [];
+            const group = groupFilter === "all"
+                ? [...available].sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name))[0]
+                : available.find((price) => price.id === groupFilter);
+            return group ? [{ model, group }] : [];
+        });
+    }, [models, groupFilter]);
+    const filteredListings = useMemo(() => filterMarketListings(flatListings, { ...filters, groupId: "all" }), [flatListings, filters]);
+    const visibleGroupIds = useMemo(() => new Set(listings.filter((entry) => entry.group.available).map((entry) => entry.group.id)), [listings]);
     const visibleGroups = [...groups].filter((group) => visibleGroupIds.has(group.id)).sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
     const vendors = [...new Set(listings.map(({ model }) => marketPlatform(model)))].sort((a, b) => a.localeCompare(b));
     const endpoints = [...new Set(models.map((model) => model.kind))];
@@ -300,7 +310,7 @@ export default function MarketPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ant-color-text-tertiary)]">分组</span>
-                    <span className="truncate text-[var(--ant-color-text-secondary)]" title={groups.map((group) => group.name).join("、")}>{groups.map((group) => group.name).join("、")}{groups.length > 2 ? " +" + (groups.length - 2) : ""}</span>
+                    <span className="truncate text-[var(--ant-color-text-secondary)]" title={entry.model.prices.filter((price) => price.available).map((price) => price.name).join("、")}>{entry.model.prices.filter((price) => price.available).map((price) => price.name).join("、")}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ant-color-text-tertiary)]">端点</span>
@@ -321,75 +331,55 @@ export default function MarketPage() {
         </div>
     );
 
-    const renderGroupSection = (group: (typeof visibleGroups)[number]) => {
-        const groupListings = filteredListings.filter((entry) => entry.group.id === group.id && entry.group.available);
-        const availableCount = groupListings.length;
-        return (
-            <section key={group.id} className="overflow-hidden rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]">
-                <header className="border-b border-[var(--ant-color-border-secondary)] px-4 py-4 sm:px-5">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="m-0 break-words text-base font-semibold">{group.name}</h2>
-                        <SmallTag>×{formatRatio(group.ratio)}</SmallTag>
-                        <Typography.Text type="secondary" className="text-xs">{availableCount} 个模型</Typography.Text>
-                    </div>
-                    {group.desc ? <p className="mb-0 mt-2 whitespace-pre-wrap text-sm text-[var(--ant-color-text-secondary)]">{group.desc}</p> : null}
-                </header>
-                {viewMode === "table" ? (
-                    <Table<MarketListing>
-                        rowKey={(entry) => entry.group.id + ":" + entry.model.model}
-                        size="middle"
-                        scroll={{ x: 1160 }}
-                        pagination={false}
-                        dataSource={groupListings}
-                        columns={[
-                            {
-                                title: "模型",
-                                width: 245,
-                                render: (_, entry) => (
-                                    <div className="min-w-0">
-                                        <div className="break-all font-mono text-sm font-medium">{entry.model.model}</div>
-                                        {entry.model.desc ? <div className="mt-0.5 line-clamp-1 text-xs text-[var(--ant-color-text-tertiary)]" title={entry.model.desc}>{entry.model.desc}</div> : null}
-                                        <SmallTag className="mt-1"><VendorIcon vendor={marketPlatform(entry.model)} />{marketPlatform(entry.model)}</SmallTag>
-                                        <div className="mt-1 flex flex-wrap gap-1">
-                                            {marketConstraintTags(entry.model).map((tag) => (
-                                                <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ),
-                            },
-                            { title: "计费", width: 90, render: (_, entry) => <SmallTag>{marketBillingModeLabels[entry.model.billingMode]}</SmallTag> },
-                            { title: "基础价", width: 185, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, false) },
-                            { title: "本组价格", width: 195, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, true) },
-                            {
-                                title: "可用渠道",
-                                width: 250,
-                                render: (_, entry) => entry.group.available ? (
-                                    <div className="space-y-1.5">
-                                        {entry.group.channels.map((channel) => (
-                                            <div key={channel.id}>
-                                                <SmallTag color="green">{channel.name}</SmallTag>
-                                                {channel.remark ? <div className="mt-0.5 whitespace-pre-wrap text-xs text-[var(--ant-color-text-secondary)]">{channel.remark}</div> : null}
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : <SmallTag>暂无渠道</SmallTag>,
-                            },
-                            {
-                                title: "标签",
-                                width: 180,
-                                render: (_, entry) => entry.model.tags.length ? <div className="flex flex-wrap gap-1">{entry.model.tags.map((tag) => <SmallTag key={tag}>{tag}</SmallTag>)}</div> : <Typography.Text type="secondary">—</Typography.Text>,
-                            },
-                        ]}
-                    />
-                ) : (
-                    <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {groupListings.map((entry) => renderCard(entry))}
-                    </div>
-                )}
-            </section>
-        );
-    };
+    const renderTable = (entries: MarketListing[]) => (
+        <Table<MarketListing>
+            rowKey={(entry) => entry.group.id + ":" + entry.model.model}
+            size="middle"
+            scroll={{ x: 1160 }}
+            pagination={false}
+            dataSource={entries}
+            columns={[
+                {
+                    title: "模型",
+                    width: 245,
+                    render: (_, entry) => (
+                        <div className="min-w-0">
+                            <div className="break-all font-mono text-sm font-medium">{entry.model.model}</div>
+                            {entry.model.desc ? <div className="mt-0.5 line-clamp-1 text-xs text-[var(--ant-color-text-tertiary)]" title={entry.model.desc}>{entry.model.desc}</div> : null}
+                            <SmallTag className="mt-1"><VendorIcon vendor={marketPlatform(entry.model)} />{marketPlatform(entry.model)}</SmallTag>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                                {marketConstraintTags(entry.model).map((tag) => (
+                                    <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
+                                ))}
+                            </div>
+                        </div>
+                    ),
+                },
+                { title: "计费", width: 90, render: (_, entry) => <SmallTag>{marketBillingModeLabels[entry.model.billingMode]}</SmallTag> },
+                { title: "基础价", width: 185, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, false) },
+                { title: "本组价格", width: 195, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, true) },
+                {
+                    title: "可用渠道",
+                    width: 250,
+                    render: (_, entry) => (
+                        <div className="space-y-1.5">
+                            {entry.group.channels.map((channel) => (
+                                <div key={channel.id}>
+                                    <SmallTag color="green">{channel.name}</SmallTag>
+                                    {channel.remark ? <div className="mt-0.5 whitespace-pre-wrap text-xs text-[var(--ant-color-text-secondary)]">{channel.remark}</div> : null}
+                                </div>
+                            ))}
+                        </div>
+                    ),
+                },
+                {
+                    title: "标签",
+                    width: 180,
+                    render: (_, entry) => entry.model.tags.length ? <div className="flex flex-wrap gap-1">{entry.model.tags.map((tag) => <SmallTag key={tag}>{tag}</SmallTag>)}</div> : <Typography.Text type="secondary">—</Typography.Text>,
+                },
+            ]}
+        />
+    );
 
     return (
         <main className="h-full w-full overflow-y-auto">
@@ -455,8 +445,10 @@ export default function MarketPage() {
                         <Spin spinning={isLoading}>
                             {filteredListings.length === 0 ? (
                                 <Empty description={listings.length ? "没有符合条件的模型" : "暂无模型，请稍后查看"} />
+                            ) : viewMode === "table" ? (
+                                renderTable(filteredListings)
                             ) : (
-                                <div className="space-y-4">{visibleGroups.map((group) => renderGroupSection(group))}</div>
+                                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{filteredListings.map((entry) => renderCard(entry))}</div>
                             )}
                         </Spin>
                     </section>
