@@ -499,7 +499,15 @@ export function CanvasAssistantPanel({
                 executeAction: (action, signal = controller.signal) => executeCanvasTool(action, messageReferenceNodeIds, activeSkills, mode, signal),
                 signal: controller.signal,
                 onEvent: (event) => updateMessage(session.id, assistantId, { status: event.status, activity: event.label }),
-                onReasoning: (text) => updateMessage(session.id, assistantId, { reasoning: text }),
+                onReasoning: (() => {
+                    let lastAt = 0;
+                    return (text: string) => {
+                        const now = Date.now();
+                        if (now - lastAt < 120) return;
+                        lastAt = now;
+                        updateMessage(session.id, assistantId, { reasoning: text });
+                    };
+                })(),
                 onCheckpoint: (checkpoint) =>
                     updateSession(session.id, (current) => ({
                         ...current,
