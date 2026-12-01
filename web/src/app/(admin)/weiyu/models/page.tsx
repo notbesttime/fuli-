@@ -15,6 +15,9 @@ const billingModeOptions = [
     { label: "按次", value: "request" },
     { label: "按量计费（token）", value: "token" },
 ];
+// 常用模型标签：下拉直接选，也可以继续手动输入新标签。
+const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "可识图", "推理", "代码", "通用", "旗舰", "快速", "低价", "长文本", "中文", "工具调用"];
+const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
 
 type CostFormValues = { model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
 
@@ -524,7 +527,7 @@ export default function AdminModelsPage() {
                         </Col>
                         <Col span={12}>
                             <Form.Item name="tags" label="标签">
-                                <Select mode="tags" tokenSeparators={[",", " "]} placeholder="可选，如 图像、旗舰" />
+                                <Select mode="tags" tokenSeparators={[",", " "]} options={modelTagOptions} placeholder="点选常用标签，或直接输入新标签" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
