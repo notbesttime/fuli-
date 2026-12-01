@@ -10,6 +10,10 @@ export type MarketPriceTier = {
     outputPrice: number;
     cachePrice: number;
     cacheWritePrice: number;
+    officialInputPrice: number;
+    officialOutputPrice: number;
+    officialCachePrice: number;
+    officialCacheWritePrice: number;
 };
 
 export type MarketGroupPrice = {
@@ -38,6 +42,10 @@ export type MarketModel = {
     outputPrice?: number;
     cachePrice?: number;
     cacheWritePrice?: number;
+    officialInputPrice?: number;
+    officialOutputPrice?: number;
+    officialCachePrice?: number;
+    officialCacheWritePrice?: number;
     tiers?: MarketPriceTier[];
     releaseDate?: string;
     order?: number;
@@ -142,6 +150,10 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 outputPrice: Number(base?.outputPrice) || 0,
                 cachePrice: Number(base?.cachePrice) || 0,
                 cacheWritePrice: Number(base?.cacheWritePrice) || 0,
+                officialInputPrice: Number(base?.officialInputPrice) || 0,
+                officialOutputPrice: Number(base?.officialOutputPrice) || 0,
+                officialCachePrice: Number(base?.officialCachePrice) || 0,
+                officialCacheWritePrice: Number(base?.officialCacheWritePrice) || 0,
                 tiers: (base?.tiers || []).map((tier) => ({
                     key: tier.key,
                     description: tier.description || "",
@@ -150,6 +162,10 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                     outputPrice: Number(tier.outputPrice) || 0,
                     cachePrice: Number(tier.cachePrice) || 0,
                     cacheWritePrice: Number(tier.cacheWritePrice) || 0,
+                    officialInputPrice: Number(tier.officialInputPrice) || 0,
+                    officialOutputPrice: Number(tier.officialOutputPrice) || 0,
+                    officialCachePrice: Number(tier.officialCachePrice) || 0,
+                    officialCacheWritePrice: Number(tier.officialCacheWritePrice) || 0,
                 })),
                 releaseDate: base?.releaseDate || "",
                 order: Number(base?.order) || 0,

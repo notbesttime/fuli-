@@ -19,7 +19,7 @@ const billingModeOptions = [
 const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "可识图", "推理", "代码", "通用", "旗舰", "快速", "低价", "长文本", "中文", "工具调用"];
 const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
 
-type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number };
+type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number; officialInputPrice?: number; officialOutputPrice?: number; officialCachePrice?: number; officialCacheWritePrice?: number };
 type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
 
 export default function AdminModelsPage() {
@@ -127,6 +127,10 @@ export default function AdminModelsPage() {
             outputPrice: Number(cost?.outputPrice) || 0,
             cachePrice: Number(cost?.cachePrice) || 0,
             cacheWritePrice: Number(cost?.cacheWritePrice) || 0,
+            officialInputPrice: Number(cost?.officialInputPrice) || 0,
+            officialOutputPrice: Number(cost?.officialOutputPrice) || 0,
+            officialCachePrice: Number(cost?.officialCachePrice) || 0,
+            officialCacheWritePrice: Number(cost?.officialCacheWritePrice) || 0,
             tiers: (cost?.tiers || []).map((tier) => ({ ...tier })),
         });
         setCostEditing({ index });
@@ -151,6 +155,10 @@ export default function AdminModelsPage() {
             outputPrice: Math.max(0, Number(values.outputPrice) || 0),
             cachePrice: Math.max(0, Number(values.cachePrice) || 0),
             cacheWritePrice: Math.max(0, Number(values.cacheWritePrice) || 0),
+            officialInputPrice: Math.max(0, Number(values.officialInputPrice) || 0),
+            officialOutputPrice: Math.max(0, Number(values.officialOutputPrice) || 0),
+            officialCachePrice: Math.max(0, Number(values.officialCachePrice) || 0),
+            officialCacheWritePrice: Math.max(0, Number(values.officialCacheWritePrice) || 0),
             tiers: (values.tiers || [])
                 .map((tier) => ({
                     key: (tier.key || "").trim(),
@@ -160,6 +168,10 @@ export default function AdminModelsPage() {
                     outputPrice: Math.max(0, Number(tier.outputPrice) || 0),
                     cachePrice: Math.max(0, Number(tier.cachePrice) || 0),
                     cacheWritePrice: Math.max(0, Number(tier.cacheWritePrice) || 0),
+                    officialInputPrice: Math.max(0, Number(tier.officialInputPrice) || 0),
+                    officialOutputPrice: Math.max(0, Number(tier.officialOutputPrice) || 0),
+                    officialCachePrice: Math.max(0, Number(tier.officialCachePrice) || 0),
+                    officialCacheWritePrice: Math.max(0, Number(tier.officialCacheWritePrice) || 0),
                 }))
                 .filter((tier) => tier.key),
         };
@@ -573,6 +585,26 @@ export default function AdminModelsPage() {
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="未填则按输入价" />
                             </Form.Item>
                         </Col>
+                        <Col span={8}>
+                            <Form.Item name="officialInputPrice" label="显示输入价（官网参考）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="officialOutputPrice" label="显示输出价（官网参考）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="officialCachePrice" label="显示缓存读价（官网参考）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="officialCacheWritePrice" label="显示缓存写价（官网参考）">
+                                <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
+                            </Form.Item>
+                        </Col>
                         <Col span={24}>
                             <Form.Item label="动态分档定价（可选）" extra="按本次输入 token 长度命中不同档位；最大输入 token 填 0 表示最后一档不限。留空则使用上面的基础价。">
                                 <Form.List name="tiers">
@@ -601,10 +633,39 @@ export default function AdminModelsPage() {
                                                     <Form.Item {...restField} name={[name, "cacheWritePrice"]} label="缓存写" style={{ marginBottom: 0 }}>
                                                         <InputNumber min={0} step={0.00001} style={{ width: 100 }} />
                                                     </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "officialInputPrice"]} label="显示输入" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "officialOutputPrice"]} label="显示输出" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "officialCachePrice"]} label="显示缓存读" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
+                                                    </Form.Item>
+                                                    <Form.Item {...restField} name={[name, "officialCacheWritePrice"]} label="显示缓存写" style={{ marginBottom: 0 }}>
+                                                        <InputNumber min={0} step={0.00001} style={{ width: 100 }} placeholder="=标准" />
+                                                    </Form.Item>
                                                     <Button type="text" danger icon={<MinusCircleOutlined />} onClick={() => remove(name)} />
                                                 </Flex>
                                             ))}
-                                            <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ key: "", maxInputTokens: 0 })}>
+                                            <Button
+                                                type="dashed"
+                                                icon={<PlusOutlined />}
+                                                onClick={() => {
+                                                    if (!fields.length) {
+                                                        add({ key: "0_272k", description: "完整输入长度 ≤ 272K", maxInputTokens: 272000 });
+                                                        return;
+                                                    }
+                                                    const previous = costForm.getFieldValue(["tiers", fields[fields.length - 1].name]) || {};
+                                                    const previousMax = Number(previous.maxInputTokens) || 0;
+                                                    const previousLabel = previousMax > 0 ? `${Math.round(previousMax / 1000)}k` : "上一档";
+                                                    add({
+                                                        key: previousMax > 0 ? `${Math.round(previousMax / 1000)}k_模型上限` : "tier_2",
+                                                        description: previousMax > 0 ? `完整输入长度 > ${Math.round(previousMax / 1000)}K` : "",
+                                                        maxInputTokens: 0,
+                                                    });
+                                                }}
+                                            >
                                                 添加档位
                                             </Button>
                                         </Flex>
