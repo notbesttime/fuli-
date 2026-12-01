@@ -23,7 +23,7 @@ export function AppTopNav() {
         <>
             {!hideHeader && <AnnouncementBanner />}
             {hideHeader ? (
-                <header className="hide-scrollbar flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-stone-200 bg-background/90 px-3 backdrop-blur-xl md:hidden dark:border-stone-800">
+                <header className="hide-scrollbar flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-stone-200 bg-background/90 px-3 backdrop-blur-xl lg:hidden dark:border-stone-800">
                     <Link href="/" className="mr-1 flex shrink-0 items-center gap-2 text-sm font-semibold leading-none tracking-tight text-stone-950 dark:text-stone-100">
                         <span
                             className="size-4 shrink-0 bg-current"

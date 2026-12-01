@@ -5422,7 +5422,7 @@ function CanvasTopBar({
                         )}
                     </div>
 
-                    <div className="hidden min-w-0 items-center gap-1 md:flex">
+                    <div className="hidden min-w-0 items-center gap-1 lg:flex">
                         <span className="mx-1 h-5 w-px shrink-0" style={{ background: theme.toolbar.border }} />
                         {primaryNavigationTools.filter((tool) => tool.slug !== "canvas").map((tool) => {
                             const Icon = tool.icon;
