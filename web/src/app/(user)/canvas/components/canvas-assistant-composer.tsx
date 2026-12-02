@@ -8,7 +8,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { reasoningLevelLabel, reasoningLevelOptions, reasoningSupportForModel, resolveReasoningLevel, type ReasoningLevel } from "@/lib/model-reasoning";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { CanvasNodeType, type CanvasAgentConfig, type CanvasAgentSkillSelection, type CanvasAssistantReference } from "../types";
+import { CanvasNodeType, type CanvasAgentConfig, type CanvasAgentContextUsage, type CanvasAgentSkillSelection, type CanvasAssistantReference } from "../types";
 import type { CanvasResourceReference } from "../utils/canvas-resource-references";
 import { CanvasAgentSkillPopover } from "./canvas-agent-skill-popover";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
@@ -22,6 +22,7 @@ export type CanvasAssistantComposerProps = {
     prompt: string;
     isRunning: boolean;
     codexControls?: ReactNode;
+    contextUsage?: CanvasAgentContextUsage;
     references: CanvasAssistantReference[];
     availableReferences?: CanvasResourceReference[];
     pendingReferences?: CanvasResourceReference[];

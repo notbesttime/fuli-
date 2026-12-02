@@ -79,6 +79,7 @@ export type AiConfig = {
     textModels: string[];
     audioModels: string[];
     quality: string;
+    imageOutputFormat?: string;
     size: string;
     videoSize: string;
     count: string;
@@ -256,6 +257,8 @@ function isVideoModelName(model: string) {
     const value = model.toLowerCase();
     return (
         value === "wan2.2animate-v4-motion_retargeting" ||
+        value === "magi-2" ||
+        value === "apimart-zoe" ||
         value.includes("video") ||
         value.includes("seedance") ||
         value.includes("sora") ||

@@ -22,6 +22,7 @@ export type ChatCompletionMessage = {
 };
 
 type ImageApiResponse = {
+    output_format?: string;
     data?: Array<Record<string, unknown>>;
     images?: Array<Record<string, unknown>>;
     error?: { message?: string };
@@ -230,6 +231,7 @@ function applyImageGenerationParams(body: Record<string, unknown>, config: AiCon
     }
 
     if (params.size) body.size = params.size;
+    if (config.imageOutputFormat) body.output_format = config.imageOutputFormat;
     if (params.quality && !config.codexCli) body.quality = params.quality;
 }
 
@@ -806,6 +808,7 @@ async function requestImageEditSingle(config: AiConfig, prompt: string, referenc
     formData.set("prompt", withPromptGuard(config, withSystemPrompt(config, prompt)));
     if (params.n > 1) formData.set("n", String(params.n));
     if (params.size) formData.set("size", params.size);
+    if (config.imageOutputFormat) formData.set("output_format", config.imageOutputFormat);
     if (params.quality && !config.codexCli) formData.set("quality", params.quality);
     if (config.responseFormatB64Json) formData.set("response_format", "b64_json");
     if (config.streamImages) {
@@ -854,6 +857,7 @@ function createResponsesImageTool(config: AiConfig, params: ImageRequestParams, 
         action: isEdit ? "edit" : "generate",
         size: params.size || "auto",
     };
+    if (config.imageOutputFormat) tool.output_format = config.imageOutputFormat;
     if (params.quality && !config.codexCli) tool.quality = params.quality;
     if (config.streamImages) tool.partial_images = params.streamPartialImages;
     return tool;
@@ -1200,6 +1204,7 @@ async function createCanvasImageTaskRequest(config: AiConfig & { seedIndex?: num
             formData.set("partial_images", String(params.streamPartialImages));
         }
         if (params.size) formData.set("size", params.size);
+        if (config.imageOutputFormat) formData.set("output_format", config.imageOutputFormat);
         const files = await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) })));
         files.forEach((file) => formData.append("image", file));
         if (options.maskDataUrl) {

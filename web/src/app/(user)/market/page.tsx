@@ -286,10 +286,10 @@ export default function MarketPage() {
             {entry.model.billingMode === "token" ? (
                 <div className={`grid gap-2 ${(entry.model.cacheWritePrice || 0) > 0 ? "grid-cols-2" : "grid-cols-3"}`}>
                     {[
-                        { label: "输入", display: (entry.model.officialInputPrice || entry.model.inputPrice) * entry.group.ratio, standard: entry.model.inputPrice },
-                        { label: "输出", display: (entry.model.officialOutputPrice || entry.model.outputPrice) * entry.group.ratio, standard: entry.model.outputPrice },
-                        { label: "缓存读", display: (entry.model.officialCachePrice || entry.model.cachePrice) * entry.group.ratio, standard: entry.model.cachePrice },
-                        ...((entry.model.cacheWritePrice || 0) > 0 ? [{ label: "缓存写", display: (entry.model.officialCacheWritePrice || entry.model.cacheWritePrice) * entry.group.ratio, standard: entry.model.cacheWritePrice }] : []),
+                        { label: "输入", display: (entry.model.officialInputPrice || entry.model.inputPrice) * (entry.group?.ratio || 1), standard: entry.model.inputPrice },
+                        { label: "输出", display: (entry.model.officialOutputPrice || entry.model.outputPrice) * (entry.group?.ratio || 1), standard: entry.model.outputPrice },
+                        { label: "缓存读", display: (entry.model.officialCachePrice || entry.model.cachePrice) * (entry.group?.ratio || 1), standard: entry.model.cachePrice },
+                        ...((entry.model.cacheWritePrice || 0) > 0 ? [{ label: "缓存写", display: (entry.model.officialCacheWritePrice || entry.model.cacheWritePrice) * (entry.group?.ratio || 1), standard: entry.model.cacheWritePrice }] : []),
                     ].map((item) => (
                         <div key={item.label}>
                             <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">{item.label}</div>
@@ -301,7 +301,7 @@ export default function MarketPage() {
             ) : (
                 <div>
                     <div className="text-[11px] text-[var(--ant-color-text-tertiary)]">单价</div>
-                    <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(entry.group.price)} <span className="text-[10px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span></div>
+                    <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(entry.group.price || 0)} <span className="text-[10px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span></div>
                 </div>
             )}
             <div className="space-y-1 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2 text-[11px]">
