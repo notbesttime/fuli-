@@ -50,7 +50,7 @@ function renderPriceBreakdown(model: MarketModel, group: MarketGroupPrice, actua
     );
 }
 
-type ChipOption = { value: string; label: string; count?: number; suffix?: string; accent?: string; disabled?: boolean };
+type ChipOption = { value: string; label: string; count?: number; suffix?: string; accent?: string; icon?: ReactNode; disabled?: boolean };
 
 function Chips({ value, options, onChange }: { value: string; options: ChipOption[]; onChange: (value: string) => void }) {
     const dark = useThemeStore((state) => state.theme === "dark");
@@ -73,6 +73,7 @@ function Chips({ value, options, onChange }: { value: string; options: ChipOptio
                         className={base}
                         style={chipStyle}
                     >
+                        {option.icon ? <span className="mr-1 inline-flex items-center">{option.icon}</span> : null}
                         {option.accent ? <span className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: option.accent }} /> : null}
                         <span>{option.label}</span>
                         {option.suffix ? <span className="ml-1 text-[10px] font-normal opacity-70">{option.suffix}</span> : null}
@@ -210,7 +211,7 @@ export default function MarketPage() {
                     onChange={setVendorFilter}
                     options={[
                         { value: "all", label: "所有供应商", count: totalModelCount },
-                        ...vendors.map((vendor) => ({ value: vendor, label: vendor, accent: chipColor(vendor), count: vendorCounts[vendor] || 0, disabled: !marketFacetEnabled(listings, filters, "platform", vendor) })),
+                        ...vendors.map((vendor) => ({ value: vendor, label: vendor, icon: <VendorIcon vendor={vendor} size={12} />, count: vendorCounts[vendor] || 0, disabled: !marketFacetEnabled(listings, filters, "platform", vendor) })),
                     ]}
                 />
             </FilterSection>
