@@ -8,6 +8,8 @@ const logoMap: Array<{ match: string[]; src: string; name: string }> = [
     { match: ["siliconflow", "硅基流动"], src: "/vendors/siliconflow.png", name: "硅基流动" },
     { match: ["minimax"], src: "/vendors/minimax.svg", name: "MiniMax" },
     { match: ["seed", "bytedance", "字节"], src: "/vendors/bytedance.svg", name: "Seed" },
+    { match: ["xai", "grok"], src: "/vendors/xai.png", name: "xAI" },
+    { match: ["inclusionai", "inclusion", "ling"], src: "/vendors/inclusionai-icon.png", name: "inclusionAI" },
 ];
 
 export function vendorMeta(vendor: string) {
