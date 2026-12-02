@@ -1540,13 +1540,26 @@ function normalizeModelCosts(items: Partial<AdminSettings["public"]["modelChanne
         .map((item) => {
             const resolution = item.resolution || "";
             return {
+                ...item,
                 model: item.model || "",
                 resolution,
                 billingMode: (item.billingMode || (resolution ? "second" : "image")) as AdminModelCost["billingMode"],
                 price: Math.max(0, Number(item.price) || 0),
                 credits: Math.max(0, Number(item.credits) || 0),
+                inputPrice: Math.max(0, Number(item.inputPrice) || 0),
+                outputPrice: Math.max(0, Number(item.outputPrice) || 0),
+                cachePrice: Math.max(0, Number(item.cachePrice) || 0),
+                cacheWritePrice: Math.max(0, Number(item.cacheWritePrice) || 0),
+                officialInputPrice: item.officialInputPrice,
+                officialOutputPrice: item.officialOutputPrice,
+                officialCachePrice: item.officialCachePrice,
+                officialCacheWritePrice: item.officialCacheWritePrice,
+                tiers: Array.isArray(item.tiers) ? item.tiers : [],
                 vendor: item.vendor || "",
                 tags: Array.isArray(item.tags) ? item.tags : [],
+                desc: item.desc || "",
+                releaseDate: item.releaseDate || "",
+                order: item.order,
             };
         });
 }
