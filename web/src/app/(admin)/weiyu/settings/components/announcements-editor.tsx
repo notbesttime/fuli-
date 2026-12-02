@@ -8,11 +8,11 @@ import { Pencil, Pin, Plus, Trash2 } from "lucide-react";
 import type { AdminAnnouncement } from "@/services/api/admin";
 
 type AnnouncementFields = Omit<AdminAnnouncement, "id" | "publishDate"> & { publishDate?: Dayjs | null };
-type AnnouncementsEditorProps = { value: AdminAnnouncement[]; onChange: (items: AdminAnnouncement[]) => void };
+type AnnouncementsEditorProps = { value?: AdminAnnouncement[]; onChange?: (items: AdminAnnouncement[]) => void };
 const typeOptions = [{ value: "info", label: "通知" }, { value: "success", label: "更新" }, { value: "warning", label: "提醒" }];
 const typeLabels: Record<AdminAnnouncement["type"], string> = { info: "通知", success: "更新", warning: "提醒" };
 
-export function AnnouncementsEditor({ value, onChange }: AnnouncementsEditorProps) {
+export function AnnouncementsEditor({ value = [], onChange }: AnnouncementsEditorProps) {
     const [form] = Form.useForm<AnnouncementFields>();
     const [editing, setEditing] = useState<{ index: number | null; item: AdminAnnouncement } | null>(null);
 
@@ -22,11 +22,11 @@ export function AnnouncementsEditor({ value, onChange }: AnnouncementsEditorProp
         form.setFieldsValue({ ...item, publishDate: item.publishDate ? dayjs(item.publishDate) : null });
         setEditing({ index, item });
     };
-    const updateItem = (index: number, patch: Partial<AdminAnnouncement>) => onChange(value.map((item, position) => position === index ? { ...item, ...patch } : item));
+    const updateItem = (index: number, patch: Partial<AdminAnnouncement>) => onChange?.(value.map((item, position) => position === index ? { ...item, ...patch } : item));
     const applyDraft = (fields: AnnouncementFields) => {
         if (!editing) return;
         const item: AdminAnnouncement = { ...editing.item, ...fields, title: fields.title.trim(), content: fields.content.trim(), publishDate: fields.publishDate?.toISOString() || "" };
-        onChange(editing.index === null ? [...value, item] : value.map((current, index) => index === editing.index ? item : current));
+        onChange?.(editing.index === null ? [...value, item] : value.map((current, index) => index === editing.index ? item : current));
         setEditing(null);
     };
 
@@ -54,7 +54,7 @@ export function AnnouncementsEditor({ value, onChange }: AnnouncementsEditorProp
                                 </div>
                                 <div className="flex shrink-0 gap-2">
                                     <Button size="small" icon={<Pencil size={13} />} onClick={() => openEditor(index)}>编辑</Button>
-                                    <Button size="small" danger icon={<Trash2 size={13} />} onClick={() => onChange(value.filter((_, position) => position !== index))}>删除</Button>
+                                    <Button size="small" danger icon={<Trash2 size={13} />} onClick={() => onChange?.(value.filter((_, position) => position !== index))}>删除</Button>
                                 </div>
                             </div>
                             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">

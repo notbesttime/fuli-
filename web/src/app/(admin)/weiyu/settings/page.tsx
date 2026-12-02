@@ -96,7 +96,6 @@ export default function AdminSettingsPage() {
     const [pricingGroups, setPricingGroups] = useState<AdminModelGroup[]>(() => defaultPricingGroups.map((group) => ({ ...group })));
     const [knownModels, setKnownModels] = useState<string[]>([]);
     const [channelHealth, setChannelHealth] = useState<Record<string, AdminChannelHealthInfo>>({});
-    const announcements = Form.useWatch(["public", "announcements"], form) || [];
     const publicModels = Form.useWatch(["public", "modelChannel", "availableModels"], form) || [];
     const publicVideoModels = useMemo(() => new Set(filterChannelModelsByCapability(channels, "video", publicModels)), [channels, publicModels]);
     const orderedPublicModels = useMemo(() => uniqueModels([
@@ -523,7 +522,7 @@ export default function AdminSettingsPage() {
                                 <Row gutter={16}>
                                     <Col span={24}>
                                         <Typography.Title level={5}>系统公告</Typography.Title>
-                                        <Form.Item label="站点公告"><AnnouncementsEditor value={announcements} onChange={(items) => form.setFieldValue(["public", "announcements"], items)} /></Form.Item>
+                                        <Form.Item name={["public", "announcements"]} label="站点公告"><AnnouncementsEditor /></Form.Item>
                                     </Col>
                                     <Col span={24}>
                                         <Form.Item name={["public", "modelChannel", "availableModels"]} label="系统可用模型(请先在私有配置里配置渠道)" extra="可选项来自已启用渠道中选择的模型，最终开放哪些模型由这里勾选决定">
