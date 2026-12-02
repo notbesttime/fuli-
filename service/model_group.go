@@ -97,6 +97,9 @@ func ResolveModelUsageCostInContext(ctx context.Context, modelName string, resol
 	if len(resolutions) > 0 {
 		resolution = resolutions[0]
 	}
+	if len(snapshot.settings.Public.ModelChannel.ModelCosts) > 0 && !modelHasPricedCost(snapshot.settings.Public.ModelChannel.ModelCosts, modelName, resolution) {
+		return ModelUsageCost{}, safeMessageError{message: "模型未开放"}
+	}
 	if snapshot.billing.HasUsageCost && snapshot.billing.Model == modelName && snapshot.billing.Resolution == resolution {
 		return ModelUsageCost{Credits: snapshot.billing.UsageCredits, Price: snapshot.billing.UsagePrice, UnitPrice: snapshot.billing.UsagePrice, BillingMode: snapshot.billing.BillingMode}, nil
 	}

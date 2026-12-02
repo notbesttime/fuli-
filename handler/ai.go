@@ -185,9 +185,13 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 			tokenBilling = true
 			body = withStreamUsageRequested(body)
 			promptTokens, maxTokens := estimateTokenRequest(body, contentType)
-			if prices, priceErr := service.ResolveTokenPricesForPromptInContext(r.Context(), modelName, promptTokens); priceErr == nil {
-				credits = service.TokenUsageCredits(prices, promptTokens, maxTokens, 0)
+			prices, priceErr := service.ResolveTokenPricesForPromptInContext(r.Context(), modelName, promptTokens)
+			if priceErr != nil {
+				log.Printf("AI proxy read token price failed: model=%s err=%v", modelName, priceErr)
+				Fail(w, "模型未开放")
+				return
 			}
+			credits = service.TokenUsageCredits(prices, promptTokens, maxTokens, 0)
 		} else {
 			credits = usage.Credits * float64(readAIRequestCount(body, contentType, false))
 		}

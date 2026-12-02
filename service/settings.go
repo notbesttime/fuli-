@@ -27,10 +27,16 @@ var adminModelHTTPClient = &http.Client{Timeout: 30 * time.Second}
 func PublicSettings() (model.PublicSetting, error) {
 	settings, err := repository.GetSettings()
 	settings = normalizeSettings(settings)
-	settings.Public.ModelChannel.Channels = publicChannelInfos(settings.Private.Channels, settings.Public.ModelChannel.AvailableModels, settings.Public.ModelChannel.AvailableWorkflows)
-	if len(settings.Public.ModelChannel.AvailableModels) == 0 {
-		settings.Public.ModelChannel.AvailableModels = enabledChannelModels(settings.Private.Channels)
+	mc := &settings.Public.ModelChannel
+	// 只公开展示“价格配置正确”的模型；价格为 0 的模型既不可见也不可被探测。
+	mc.ModelCosts = filterPricedModelCosts(mc.ModelCosts)
+	priced := pricedModelSet(mc.ModelCosts)
+	available := mc.AvailableModels
+	if len(available) == 0 {
+		available = enabledChannelModels(settings.Private.Channels)
 	}
+	mc.AvailableModels = filterModelsBySet(available, priced)
+	mc.Channels = publicChannelInfos(settings.Private.Channels, mc.AvailableModels, mc.AvailableWorkflows, priced)
 	settings.Public.Announcements = publishedAnnouncements(settings.Public.Announcements, time.Now())
 	settings.Public.Legal = publishedLegalSetting(settings.Public.Legal)
 	settings.Public.Auth.EmailVerification = SMTPConfigured()
@@ -72,11 +78,11 @@ func SaveSettings(settings model.Settings) (model.Settings, error) {
 	keepPrivateAPIKeys(&settings, saved)
 	keepPrivateAuthSecrets(&settings, saved)
 	keepPrivateStorageSecrets(&settings, saved)
-	// 白名单随渠道自动流转：新增渠道/模型自动加入，删除或停用自动移除，同时保留管理员手动移除的结果。
+	// 白名单随渠道自动流转：只有“已启用渠道 + 价格配置正确”的模型才自动加入；删除/停用/价格无效自动移除，管理员手动移除的保持移除。
 	settings.Public.ModelChannel.AvailableModels = syncAvailableModelsWithChannels(
 		settings.Public.ModelChannel.AvailableModels,
-		enabledChannelModels(saved.Private.Channels),
-		enabledChannelModels(settings.Private.Channels),
+		filterModelsBySet(enabledChannelModels(saved.Private.Channels), pricedModelSet(saved.Public.ModelChannel.ModelCosts)),
+		filterModelsBySet(enabledChannelModels(settings.Private.Channels), pricedModelSet(settings.Public.ModelChannel.ModelCosts)),
 	)
 	settings = normalizeSettings(settings)
 	for i := range settings.Public.Announcements {
@@ -379,7 +385,8 @@ func normalizePublicSettingWithChannels(setting model.PublicSetting, channels []
 		enabled := true
 		setting.Auth.AllowRegister = &enabled
 	}
-	setting.ModelChannel.AvailableModels = filterEnabledModels(setting.ModelChannel.AvailableModels, enabledChannelModels(channels))
+	pricedChannelModels := filterModelsBySet(enabledChannelModels(channels), pricedModelSet(setting.ModelChannel.ModelCosts))
+	setting.ModelChannel.AvailableModels = filterEnabledModels(setting.ModelChannel.AvailableModels, pricedChannelModels)
 	workflows := []string{}
 	for _, channel := range channels {
 		if !isWorkflowChannelProtocol(channel.Protocol) {
@@ -530,7 +537,13 @@ func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTo
 	channel := snapshot.settings.Public.ModelChannel
 	cost, found := findModelCost(channel.ModelCosts, modelName, "")
 	if !found {
+		if len(channel.ModelCosts) > 0 {
+			return TokenPrices{}, safeMessageError{message: "模型未开放"}
+		}
 		return TokenPrices{}, nil
+	}
+	if !modelCostIsPriced(cost) {
+		return TokenPrices{}, safeMessageError{message: "模型未开放"}
 	}
 	ratio := modelGroupRatio(channel.Pricing.Groups, snapshot.billing.Group)
 	if ratio <= 0 {
@@ -570,6 +583,9 @@ func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTo
 				cacheWrite = tier.CacheWritePrice
 			}
 		}
+	}
+	if input <= 0 || output <= 0 {
+		return TokenPrices{}, safeMessageError{message: "模型未开放"}
 	}
 	return TokenPrices{
 		Input:      math.Round(input*ratio*1000000) / 1000000,
@@ -628,6 +644,9 @@ func ResolveModelUsageCost(modelName string, userGroup string, resolutions ...st
 	group := normalizationGroup(userGroup)
 	if _, err := configuredGroupRatio(channel.Pricing.Groups, group); err != nil {
 		return ModelUsageCost{}, err
+	}
+	if !modelHasPricedCost(channel.ModelCosts, modelName, resolution) {
+		return ModelUsageCost{}, safeMessageError{message: "模型未开放"}
 	}
 	return resolveModelUsageCost(channel, modelName, group, resolution), nil
 }
@@ -853,8 +872,13 @@ func selectModelChannel(settings model.Settings, modelName, channelID string, pu
 		}
 		privateChannels = channelsInGroup(privateChannels, group)
 	}
-	if publicOnly && len(settings.Public.ModelChannel.AvailableModels) > 0 && !slices.Contains(settings.Public.ModelChannel.AvailableModels, modelName) {
-		return model.ModelChannel{}, safeMessageError{message: "模型未开放"}
+	if publicOnly {
+		if len(settings.Public.ModelChannel.ModelCosts) > 0 && !modelHasAnyPricedCost(settings.Public.ModelChannel.ModelCosts, modelName) {
+			return model.ModelChannel{}, safeMessageError{message: "模型未开放"}
+		}
+		if len(settings.Public.ModelChannel.AvailableModels) > 0 && !slices.Contains(settings.Public.ModelChannel.AvailableModels, modelName) {
+			return model.ModelChannel{}, safeMessageError{message: "模型未开放"}
+		}
 	}
 	channels := modelChannelsForModel(privateChannels, modelName)
 	if len(channels) == 0 {
@@ -1007,6 +1031,70 @@ func isArkAgentPlanChannel(channel model.ModelChannel) bool {
 	}
 	baseURL := strings.ToLower(normalizeModelChannelBaseURL(channel.BaseURL))
 	return strings.HasSuffix(baseURL, "/api/plan/v3")
+}
+
+// modelCostIsPriced 判断单条计费配置是否“价格正确”：token 模型输入/输出价必须为正，其余模式单价或算力点必须为正。
+func modelCostIsPriced(cost model.ModelCost) bool {
+	mode := normalizeBillingMode(cost.BillingMode, cost.Model)
+	if mode == model.BillingModeToken {
+		input, output := cost.InputPrice, cost.OutputPrice
+		if cost.OfficialInputPrice > 0 {
+			input = cost.OfficialInputPrice
+		}
+		if cost.OfficialOutputPrice > 0 {
+			output = cost.OfficialOutputPrice
+		}
+		return input > 0 && output > 0
+	}
+	return cost.Price > 0 || cost.Credits > 0
+}
+
+func modelHasAnyPricedCost(costs []model.ModelCost, modelName string) bool {
+	for _, cost := range costs {
+		if cost.Model == modelName && modelCostIsPriced(cost) {
+			return true
+		}
+	}
+	return false
+}
+
+func modelHasPricedCost(costs []model.ModelCost, modelName, resolution string) bool {
+	cost, ok := findModelCost(costs, modelName, resolution)
+	return ok && modelCostIsPriced(cost)
+}
+
+func pricedModelSet(costs []model.ModelCost) map[string]bool {
+	result := map[string]bool{}
+	for _, cost := range costs {
+		if cost.Model != "" && modelCostIsPriced(cost) {
+			result[cost.Model] = true
+		}
+	}
+	return result
+}
+
+func filterPricedModelCosts(costs []model.ModelCost) []model.ModelCost {
+	result := make([]model.ModelCost, 0, len(costs))
+	for _, cost := range costs {
+		if modelCostIsPriced(cost) {
+			result = append(result, cost)
+		}
+	}
+	return result
+}
+
+func filterModelsBySet(models []string, allowed map[string]bool) []string {
+	result := []string{}
+	seen := map[string]bool{}
+	for _, name := range models {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] || !allowed[name] {
+			continue
+		}
+		seen[name] = true
+		result = append(result, name)
+	}
+	return result
 }
 
 func enabledChannelModels(channels []model.ModelChannel) []string {
@@ -1757,7 +1845,7 @@ func modelChannelsForModel(channels []model.ModelChannel, modelName string) []mo
 	return result
 }
 
-func publicChannelInfos(channels []model.ModelChannel, availableModels, availableWorkflows []string) []model.PublicModelChannelInfo {
+func publicChannelInfos(channels []model.ModelChannel, availableModels, availableWorkflows []string, pricedModels map[string]bool) []model.PublicModelChannelInfo {
 	result := []model.PublicModelChannelInfo{}
 	allowed := map[string]bool{}
 	for _, name := range availableWorkflows {
@@ -1789,12 +1877,17 @@ func publicChannelInfos(channels []model.ModelChannel, availableModels, availabl
 		if !channel.Enabled || channel.BaseURL == "" || channel.APIKey == "" || len(channel.Models) == 0 {
 			continue
 		}
-		models := append([]string{}, channel.Models...)
+		models := []string{}
+		for _, modelName := range channel.Models {
+			if pricedModels[modelName] {
+				models = append(models, modelName)
+			}
+		}
 		if len(availableModels) > 0 {
 			models = filterEnabledModels(models, availableModels)
-			if len(models) == 0 {
-				continue
-			}
+		}
+		if len(models) == 0 {
+			continue
 		}
 		modelCapabilities := map[string]string{}
 		for _, name := range models {
