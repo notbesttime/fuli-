@@ -52,13 +52,13 @@ function renderPriceBreakdown(model: MarketModel, group: MarketGroupPrice, actua
 
 type ChipOption = { value: string; label: string; count?: number; suffix?: string; accent?: string; icon?: ReactNode; disabled?: boolean };
 
-function Chips({ value, options, onChange }: { value: string; options: ChipOption[]; onChange: (value: string) => void }) {
+function Chips({ value, options, onChange, stack = false }: { value: string; options: ChipOption[]; onChange: (value: string) => void; stack?: boolean }) {
     const dark = useThemeStore((state) => state.theme === "dark");
     return (
         <div className="flex flex-wrap items-center gap-1.5">
             {options.map((option) => {
                 const active = option.value === value;
-                const base = "inline-flex items-center rounded-md border px-2 py-0.5 text-xs leading-5 font-medium transition" + (option.disabled ? " cursor-not-allowed opacity-50" : "");
+                const base = "inline-flex items-center rounded-md border px-2 py-0.5 text-xs leading-5 font-medium transition" + (stack ? " w-full justify-between gap-2" : "") + (option.disabled ? " cursor-not-allowed opacity-50" : "");
                 const chipStyle: CSSProperties = active
                     ? { backgroundColor: dark ? "#f3f4f6" : "#111827", color: dark ? "#111827" : "#ffffff", borderColor: "transparent" }
                     : { backgroundColor: dark ? "#374151" : "#f3f4f6", color: dark ? "#f9fafb" : "#374151", borderColor: dark ? "#4b5563" : "#d1d5db" };
@@ -68,16 +68,16 @@ function Chips({ value, options, onChange }: { value: string; options: ChipOptio
                         type="button"
                         aria-pressed={active}
                         disabled={option.disabled}
-                        title={option.disabled ? "当前筛选条件下没有匹配结果" : undefined}
+                        title={option.disabled ? "当前筛选条件下没有匹配结果" : option.label}
                         onClick={() => onChange(option.value)}
                         className={base}
                         style={chipStyle}
                     >
                         {option.icon ? <span className="mr-1 inline-flex items-center">{option.icon}</span> : null}
                         {option.accent ? <span className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: option.accent }} /> : null}
-                        <span>{option.label}</span>
-                        {option.suffix ? <span className="ml-1 text-[10px] font-normal opacity-70">{option.suffix}</span> : null}
-                        {typeof option.count === "number" ? <span className="ml-1 text-[10px] font-normal opacity-70">{option.count}</span> : null}
+                        <span className={stack ? "min-w-0 truncate" : undefined}>{option.label}</span>
+                        {option.suffix ? <span className="ml-1 shrink-0 text-xs font-semibold opacity-85 tabular-nums">{option.suffix}</span> : null}
+                        {typeof option.count === "number" ? <span className="ml-1 shrink-0 text-xs font-medium opacity-85 tabular-nums">{option.count}</span> : null}
                     </button>
                 );
             })}
@@ -199,6 +199,7 @@ export default function MarketPage() {
                 <Chips
                     value={groupFilter}
                     onChange={setGroupFilter}
+                    stack
                     options={[
                         { value: "all", label: "所有分组" },
                         ...groups.map((group) => ({ value: group.id, label: group.name, suffix: "×" + formatRatio(group.ratio), disabled: !marketFacetEnabled(listings, filters, "groupId", group.id) })),
@@ -304,10 +305,10 @@ export default function MarketPage() {
                     <div className="text-[15px] font-semibold leading-6">¥{formatMarketPrice(entry.group.price || 0)} <span className="text-[10px] font-normal text-[var(--ant-color-text-tertiary)]">{marketBillingUnit(entry.model.billingMode)}</span></div>
                 </div>
             )}
-            <div className="space-y-1 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2 text-[11px]">
+            <div className="space-y-1 border-t border-dashed border-[var(--ant-color-border-secondary)] pt-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-[var(--ant-color-text-tertiary)]" title={entry.group.name}>{entry.group.name}</span>
-                    <span className="shrink-0 tabular-nums text-[var(--ant-color-text-secondary)]">×{formatRatio(entry.group.ratio)}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-[var(--ant-color-text-secondary)]">×{formatRatio(entry.group.ratio)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ant-color-text-tertiary)]">分组</span>
@@ -393,7 +394,7 @@ export default function MarketPage() {
                 <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-4 py-2.5">
                     <span className="text-sm font-semibold">
                         {visibleModelCount} 个模型
-                        {filtering && totalModelCount !== visibleModelCount ? <span className="ml-1 text-xs font-normal text-[var(--ant-color-text-tertiary)]">/ 共 {totalModelCount} 个</span> : null}
+                        {filtering && totalModelCount !== visibleModelCount ? <span className="ml-1 text-[13px] font-normal text-[var(--ant-color-text-tertiary)]">/ 共 {totalModelCount} 个</span> : null}
                     </span>
                     <Input
                         aria-label="搜索模型"
@@ -430,14 +431,14 @@ export default function MarketPage() {
                     <details className="overflow-hidden rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]">
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                             <span>筛选</span>
-                            <span className="whitespace-nowrap text-xs font-normal text-[var(--ant-color-text-secondary)]">{visibleModelCount} 个模型 · {visibleGroups.length} 个分组</span>
+                            <span className="whitespace-nowrap text-[13px] font-medium text-[var(--ant-color-text-secondary)]">{visibleModelCount} 个模型 · {visibleGroups.length} 个分组</span>
                         </summary>
                         <div className="divide-y divide-gray-200 border-t border-gray-200 px-3 py-1 dark:divide-gray-700 dark:border-gray-700">{filterSections}</div>
                     </details>
                 </div>
 
                 <div className="flex items-start gap-5">
-                    <aside className="sticky top-4 hidden w-64 shrink-0 lg:block">
+                    <aside className="sticky top-4 hidden w-72 shrink-0 lg:block">
                         <div className="divide-y divide-gray-200 rounded-lg border px-3 py-1 dark:divide-gray-700" style={{ backgroundColor: dark ? "#111827" : "#ffffff", borderColor: dark ? "#374151" : "#e5e7eb" }}>
                             {filterSections}
                         </div>
