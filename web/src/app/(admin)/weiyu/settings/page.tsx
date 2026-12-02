@@ -522,7 +522,7 @@ export default function AdminSettingsPage() {
                                 <Row gutter={16}>
                                     <Col span={24}>
                                         <Typography.Title level={5}>系统公告</Typography.Title>
-                                        <Form.Item name={["public", "announcements"]} label="站点公告"><AnnouncementsEditor /></Form.Item>
+                                        <Form.Item name={["public", "announcements"]} label="站点公告"><AnnouncementsEditor onPersist={saveSettings} /></Form.Item>
                                     </Col>
                                     <Col span={24}>
                                         <Form.Item name={["public", "modelChannel", "availableModels"]} label="系统可用模型(请先在私有配置里配置渠道)" extra="可选项来自已启用渠道中选择的模型，最终开放哪些模型由这里勾选决定">

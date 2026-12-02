@@ -8,16 +8,16 @@ import { Pencil, Pin, Plus, Trash2 } from "lucide-react";
 import type { AdminAnnouncement } from "@/services/api/admin";
 
 type AnnouncementFields = Omit<AdminAnnouncement, "id" | "publishDate"> & { publishDate?: Dayjs | null };
-type AnnouncementsEditorProps = { value?: AdminAnnouncement[]; onChange?: (items: AdminAnnouncement[]) => void };
+type AnnouncementsEditorProps = { value?: AdminAnnouncement[]; onChange?: (items: AdminAnnouncement[]) => void; onPersist?: () => void | Promise<void> };
 const typeOptions = [{ value: "info", label: "通知" }, { value: "success", label: "更新" }, { value: "warning", label: "提醒" }];
 const typeLabels: Record<AdminAnnouncement["type"], string> = { info: "通知", success: "更新", warning: "提醒" };
 
-export function AnnouncementsEditor({ value = [], onChange }: AnnouncementsEditorProps) {
+export function AnnouncementsEditor({ value = [], onChange, onPersist }: AnnouncementsEditorProps) {
     const [form] = Form.useForm<AnnouncementFields>();
     const [editing, setEditing] = useState<{ index: number | null; item: AdminAnnouncement } | null>(null);
 
     const openEditor = (index: number | null) => {
-        const item: AdminAnnouncement = index === null ? { id: crypto.randomUUID(), title: "", content: "", type: "info", publishDate: "", enabled: false, pinned: false } : value[index];
+        const item: AdminAnnouncement = index === null ? { id: crypto.randomUUID(), title: "", content: "", type: "info", publishDate: "", enabled: true, pinned: false } : value[index];
         form.resetFields();
         form.setFieldsValue({ ...item, publishDate: item.publishDate ? dayjs(item.publishDate) : null });
         setEditing({ index, item });
@@ -28,6 +28,7 @@ export function AnnouncementsEditor({ value = [], onChange }: AnnouncementsEdito
         const item: AdminAnnouncement = { ...editing.item, ...fields, title: fields.title.trim(), content: fields.content.trim(), publishDate: fields.publishDate?.toISOString() || "" };
         onChange?.(editing.index === null ? [...value, item] : value.map((current, index) => index === editing.index ? item : current));
         setEditing(null);
+        void onPersist?.();
     };
 
     return (
@@ -65,7 +66,7 @@ export function AnnouncementsEditor({ value = [], onChange }: AnnouncementsEdito
                     ))}
                 </div>
             )}
-            <Modal title={editing?.index === null ? "新增公告" : "编辑公告"} open={Boolean(editing)} onCancel={() => setEditing(null)} onOk={() => form.submit()} okText="应用到设置" cancelText="取消" width={640} forceRender>
+            <Modal title={editing?.index === null ? "新增公告" : "编辑公告"} open={Boolean(editing)} onCancel={() => setEditing(null)} onOk={() => form.submit()} okText="保存公告" cancelText="取消" width={640} forceRender>
                 <Form form={form} layout="vertical" onFinish={applyDraft}>
                     <Form.Item name="title" label="公告标题" rules={[{ required: true, whitespace: true, message: "请输入公告标题" }, { validator: (_, text: string) => Array.from(text || "").length <= 200 ? Promise.resolve() : Promise.reject(new Error("公告标题不能超过 200 字")) }]}><Input placeholder="请输入公告标题" /></Form.Item>
                     <Form.Item name="content" label="公告内容" extra="使用纯文本展示，支持换行。" rules={[{ required: true, whitespace: true, message: "请输入公告内容" }, { validator: (_, text: string) => Array.from(text || "").length <= 20000 ? Promise.resolve() : Promise.reject(new Error("公告内容不能超过 20000 字")) }]}><Input.TextArea rows={7} placeholder="请输入公告正文" /></Form.Item>
