@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowUp, Brain, FolderOpen, ImageIcon, Menu, Settings2, Square, Upload, Video } from "lucide-react";
-import { Button, Dropdown, Popover } from "antd";
+import { Button, Dropdown, Popover, Progress, Tooltip } from "antd";
 
 import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasAgentInputBudget } from "../agent/canvas-agent-memory";
 import { reasoningLevelLabel, reasoningLevelOptions, reasoningSupportForModel, resolveReasoningLevel, type ReasoningLevel } from "@/lib/model-reasoning";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
@@ -44,6 +45,7 @@ export function CanvasAssistantComposer({
     prompt,
     isRunning,
     codexControls,
+    contextUsage,
     references,
     availableReferences,
     pendingReferences,
@@ -68,6 +70,16 @@ export function CanvasAssistantComposer({
     const reasoningSupport = reasoningSupportForModel(reasoningModel);
     const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle" || reasoningSupport === "effort";
     const reasoningTitle = reasoningSupport === "fixed" ? "该模型固定开启思考，无法调节" : reasoningSupport === "none" ? "该模型不支持思考强度" : `思考强度：${reasoningLevelLabel(reasoningLevel)}`;
+    const codexMode = agentConfig.mode === "codex";
+    const [contextOpen, setContextOpen] = useState(false);
+    const contextWindow = codexMode ? contextUsage?.contextWindow : canvasAgentInputBudget(effectiveConfig.textModel || effectiveConfig.model);
+    const contextLimit = typeof contextWindow === "number" && Number.isFinite(contextWindow) && contextWindow > 0 ? contextWindow : undefined;
+    const contextPercent = contextUsage && contextLimit ? Math.round(contextUsage.tokens / contextLimit * 100) : undefined;
+    const contextLabel = contextPercent === undefined ? "—" : contextPercent + "%";
+    const [usedTokens, totalTokens, remainingTokens] = [
+        contextUsage?.tokens, contextLimit,
+        contextUsage && contextLimit ? Math.max(0, contextLimit - contextUsage.tokens) : undefined,
+    ].map((value) => value == null ? "—" : value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 }));
     const textOptions = useMemo(() => {
         const configured = effectiveConfig.textModels?.length ? effectiveConfig.textModels : effectiveConfig.models || [];
         return configured.length ? configured : builtinTextModels;
@@ -249,6 +261,46 @@ export function CanvasAssistantComposer({
                             />
                         </Dropdown>
                         ) : null}
+                        <Popover
+                            trigger="click"
+                            placement="topRight"
+                            arrow={false}
+                            open={contextOpen}
+                            onOpenChange={setContextOpen}
+                            styles={{ container: { padding: 0, background: theme.toolbar.panel, border: "1px solid " + theme.node.stroke, borderRadius: 16 } }}
+                            content={
+                                <div data-canvas-no-zoom tabIndex={-1} className="w-[348px] p-4 text-xs leading-5 outline-none" style={{ color: theme.node.muted }}>
+                                    <div className="opacity-65">当前会话 · 上下文{codexMode ? "窗口" : "预算"}占用</div>
+                                    <div className="mt-0.5 text-sm font-semibold" style={{ color: theme.node.text }}>上下文已用 {contextLabel}</div>
+                                    <div className="mb-3 mt-4 flex items-baseline justify-between">
+                                        <span><strong className="text-2xl tracking-tight" style={{ color: theme.node.text }}>{usedTokens}</strong> / {totalTokens} Token</span>
+                                        <span>剩余 {remainingTokens}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>上下文{codexMode ? "窗口" : "预算"}占用</span>
+                                        <strong style={{ color: theme.node.text }}>{contextLabel}</strong>
+                                    </div>
+                                    <div className="relative my-1 h-3">
+                                        <Progress className="!block !leading-none" percent={contextPercent ?? 0} showInfo={false} size={["100%", 12]} strokeColor={theme.node.text} railColor={theme.node.faint} />
+                                    </div>
+                                    <div className="mt-2 text-[11px] leading-4 opacity-65">当前 {usedTokens} / {totalTokens}（{codexMode ? "Codex 上报" : "会话估算"}）</div>
+                                    <div className="mt-3 flex items-center justify-between leading-4">
+                                        <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: theme.node.faint }} />未使用</span>
+                                        <span>{remainingTokens}</span>
+                                    </div>
+                                    <div className="mt-3 flex justify-between border-t pt-2 text-[11px] leading-4 opacity-65" style={{ borderColor: theme.node.stroke }}>
+                                        <span>{codexMode ? "Codex 上报" : "Agent 会话估算"} · 不是计费 Token</span>
+                                    </div>
+                                </div>
+                            }
+                        >
+                            <Tooltip placement="top" open={contextOpen ? false : undefined} title={contextPercent === undefined ? "上下文尚未计算" : "上下文剩余 " + Math.max(0, 100 - contextPercent) + "%"} color={theme.canvas.background} styles={{ container: { color: theme.node.text, border: "1px solid " + theme.node.stroke, borderRadius: 6, fontSize: 12, padding: "4px 8px" } }}>
+                                <Button data-canvas-no-zoom type="text" className="!h-8 !gap-1.5 !rounded-full !px-2 !text-xs" style={{ color: theme.node.muted, background: theme.toolbar.itemHover }} aria-label="上下文用量" aria-expanded={contextOpen}>
+                                    <Progress type="circle" percent={contextPercent ?? 0} size={18} strokeWidth={14} showInfo={false} strokeColor={theme.node.text} railColor={theme.node.stroke} />
+                                    <span className={codexMode ? "@max-[340px]:sr-only" : "@max-[294px]:sr-only"}>{contextLabel}</span>
+                                </Button>
+                            </Tooltip>
+                        </Popover>
                         <Button
                             type="primary"
                             shape="circle"
