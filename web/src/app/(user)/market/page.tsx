@@ -258,8 +258,8 @@ export default function MarketPage() {
         if (metric && !metric.idle && metric.calls > 0) {
             return { successRate: metric.successRate, latency: metric.avgLatencyMs as number | undefined, throughput: metric.avgThroughput as number | undefined };
         }
-        // 窗口内无调用：上游未冷却按 100% 展示
-        return { successRate: allCooling ? 0 : 1, latency: undefined as number | undefined, throughput: undefined as number | undefined };
+        // 窗口内无调用：不伪造 100%，显示“未测试”；仅全部渠道冷却时显式 0%
+        return { successRate: allCooling ? 0 : undefined, latency: undefined as number | undefined, throughput: undefined as number | undefined };
     };
 
     const renderCard = (entry: MarketListing) => (
@@ -360,20 +360,6 @@ export default function MarketPage() {
                 { title: "计费", width: 90, render: (_, entry) => <SmallTag>{marketBillingModeLabels[entry.model.billingMode]}</SmallTag> },
                 { title: "基础价", width: 185, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, false) },
                 { title: "本组价格", width: 195, render: (_, entry) => renderPriceBreakdown(entry.model, entry.group, true) },
-                {
-                    title: "可用渠道",
-                    width: 250,
-                    render: (_, entry) => (
-                        <div className="space-y-1.5">
-                            {entry.group.channels.map((channel) => (
-                                <div key={channel.id}>
-                                    <SmallTag color="green">{channel.name}</SmallTag>
-                                    {channel.remark ? <div className="mt-0.5 whitespace-pre-wrap text-xs text-[var(--ant-color-text-secondary)]">{channel.remark}</div> : null}
-                                </div>
-                            ))}
-                        </div>
-                    ),
-                },
                 {
                     title: "标签",
                     width: 180,
@@ -485,8 +471,7 @@ export default function MarketPage() {
                             ) : (
                                 <Descriptions.Item label="单价">{formatMarketPrice(detail.model.basePrice)} {marketBillingUnit(detail.model.billingMode)}</Descriptions.Item>
                             )}
-                            <Descriptions.Item label="可用渠道">{detail.group.available ? detail.group.channels.map((channel) => channel.name).join("、") : "暂无渠道"}</Descriptions.Item>
-                        </Descriptions>
+                                                    </Descriptions>
                         {detail.model.billingMode === "token" && (detail.model.tiers?.length || 0) > 0 ? (
                             <div className="space-y-2">
                                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -530,13 +515,15 @@ export default function MarketPage() {
     );
 }
 
-function statusClass(rate: number) {
+function statusClass(rate?: number) {
+    if (rate === undefined) return "text-[var(--ant-color-text-tertiary)]";
     if (rate >= 0.99) return "text-emerald-600 dark:text-emerald-400";
     if (rate >= 0.9) return "text-amber-600 dark:text-amber-400";
     return "text-rose-600 dark:text-rose-400";
 }
 
-function formatStatus(rate: number) {
+function formatStatus(rate?: number) {
+    if (rate === undefined) return "未测试";
     const percent = Math.max(0, Math.min(1, rate)) * 100;
     return percent >= 99.5 ? "100%" : percent.toFixed(1) + "%";
 }

@@ -1826,6 +1826,11 @@ func providerSecureHash(parts []string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// PublicChannelID 对外隐藏真实渠道 ID，避免透露上游供应商；同一真实 ID 稳定映射。
+func PublicChannelID(id string) string {
+	return "ch-" + providerSecureHash([]string{"public-channel", id})
+}
+
 func modelChannelsForModel(channels []model.ModelChannel, modelName string) []model.ModelChannel {
 	result := []model.ModelChannel{}
 	for _, channel := range channels {
@@ -1868,7 +1873,7 @@ func publicChannelInfos(channels []model.ModelChannel, availableModels, availabl
 			}
 			if len(workflows) > 0 {
 				result = append(result, model.PublicModelChannelInfo{
-					ID: channel.ID, Protocol: channel.Protocol, Name: channel.Name, Enabled: channel.Enabled,
+					ID: PublicChannelID(channel.ID), Protocol: channel.Protocol, Name: "官方渠道", Enabled: channel.Enabled,
 					Models: []string{}, Groups: normalizedChannelGroups(channel.Groups), Workflows: workflows,
 				})
 			}
@@ -1899,16 +1904,16 @@ func publicChannelInfos(channels []model.ModelChannel, availableModels, availabl
 		translated = filterEnabledModels(translated, models)
 		result = append(result, model.PublicModelChannelInfo{
 			ParameterTranslationModels: translated,
-			ID:                         channel.ID,
+			ID:                         PublicChannelID(channel.ID),
 			Protocol:                   channel.Protocol,
-			Name:                       channel.Name,
-			BaseURL:                    channel.BaseURL,
+			Name:                       "官方渠道",
+			BaseURL:                    "",
 			Models:                     models,
 			Groups:                     normalizedChannelGroups(channel.Groups),
 			Weight:                     channel.Weight,
 			Timeout:                    channel.Timeout,
 			Enabled:                    channel.Enabled,
-			Remark:                     channel.Remark,
+			Remark:                     "",
 
 			ModelCapabilities: modelCapabilities,
 		})
