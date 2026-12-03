@@ -183,7 +183,7 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		// 按 token 计费：先按估算预扣，响应后按真实 usage 多退少补。
 		if usage.BillingMode == model.BillingModeToken {
 			tokenBilling = true
-			body = withStreamUsageRequested(body)
+			body = withStreamUsageRequested(body, channel.DisableStreamUsage)
 			promptTokens, maxTokens := estimateTokenRequest(body, contentType)
 			prices, priceErr := service.ResolveTokenPricesForPromptInContext(r.Context(), modelName, promptTokens)
 			if priceErr != nil {
@@ -390,8 +390,8 @@ func (t *tailCaptureWriter) Flush() {
 func (t *tailCaptureWriter) Tail() []byte { return t.buf }
 
 // withStreamUsageRequested 为流式请求补上 include_usage，保证能拿到 usage 结算。
-func withStreamUsageRequested(body []byte) []byte {
-	if len(body) == 0 {
+func withStreamUsageRequested(body []byte, disable bool) []byte {
+	if disable || len(body) == 0 {
 		return body
 	}
 	var payload map[string]any

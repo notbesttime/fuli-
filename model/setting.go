@@ -15,24 +15,26 @@ const (
 
 // ModelChannel 模型渠道配置。
 type ModelChannel struct {
-	ID           string          `json:"id"`
-	Protocol     string          `json:"protocol"`
-	Name         string          `json:"name"`
-	BaseURL      string          `json:"baseUrl"`
-	APIKey       string          `json:"apiKey"`
-	Models       []string        `json:"models"`
-	Groups       []string        `json:"groups,omitempty"`
-	Weight       int             `json:"weight"`
-	Timeout      int             `json:"timeout"`
-	Enabled      bool            `json:"enabled"`
-	Remark       string          `json:"remark"`
-	UploadAPIKey string          `json:"uploadApiKey,omitempty"`
-	BridgeID     string          `json:"bridgeId,omitempty"`
-	ComfyURL     string          `json:"comfyUrl,omitempty"`
-	WorkflowDir  string          `json:"workflowDir,omitempty"`
-	Workflows    []WorkflowEntry `json:"workflows,omitempty"`
+	ID       string   `json:"id"`
+	Protocol string   `json:"protocol"`
+	Name     string   `json:"name"`
+	BaseURL  string   `json:"baseUrl"`
+	APIKey   string   `json:"apiKey"`
+	Models   []string `json:"models"`
+	Groups   []string `json:"groups,omitempty"`
+	Weight   int      `json:"weight"`
+	Timeout  int      `json:"timeout"`
+	Enabled  bool     `json:"enabled"`
+	Remark   string   `json:"remark"`
+	// DisableStreamUsage 某些上游不接受 stream_options.include_usage，开启后流式请求不补该字段。
+	DisableStreamUsage bool            `json:"disableStreamUsage,omitempty"`
+	UploadAPIKey       string          `json:"uploadApiKey,omitempty"`
+	BridgeID           string          `json:"bridgeId,omitempty"`
+	ComfyURL           string          `json:"comfyUrl,omitempty"`
+	WorkflowDir        string          `json:"workflowDir,omitempty"`
+	Workflows          []WorkflowEntry `json:"workflows,omitempty"`
 
-	ModelCapabilities    map[string]string `json:"modelCapabilities,omitempty"`
+	ModelCapabilities map[string]string `json:"modelCapabilities,omitempty"`
 	// ModelMapping 模型重定向：对外模型名 -> 上游真实模型名
 	ModelMapping         map[string]string `json:"modelMapping,omitempty"`
 	ParameterTranslation string            `json:"parameterTranslation,omitempty"`
@@ -98,9 +100,9 @@ const (
 
 // ModelPriceTier 动态计费档位：按输入 token 长度命中不同价格档（单位均为元 / 百万 tokens）。
 type ModelPriceTier struct {
-	Key             string  `json:"key"`                       // 档位标识，如 0_272k / tier_2
-	Description     string  `json:"description,omitempty"`     // 说明，如「完整输入长度 ≤ 272K」
-	MaxInputTokens  int     `json:"maxInputTokens,omitempty"`  // 该档位覆盖的最大输入 token；0 表示不限制（最后一档）
+	Key             string  `json:"key"`                      // 档位标识，如 0_272k / tier_2
+	Description     string  `json:"description,omitempty"`    // 说明，如「完整输入长度 ≤ 272K」
+	MaxInputTokens  int     `json:"maxInputTokens,omitempty"` // 该档位覆盖的最大输入 token；0 表示不限制（最后一档）
 	InputPrice      float64 `json:"inputPrice,omitempty"`
 	OutputPrice     float64 `json:"outputPrice,omitempty"`
 	CachePrice      float64 `json:"cachePrice,omitempty"`
@@ -109,11 +111,11 @@ type ModelPriceTier struct {
 
 // ModelCost 模型计费配置。Price 的单位由 BillingMode 决定，均为人民币参考价。
 type ModelCost struct {
-	Model       string   `json:"model"`
-	Resolution  string   `json:"resolution,omitempty"`
-	BillingMode string   `json:"billingMode,omitempty"`
-	Price       float64  `json:"price,omitempty"`
-	Credits     float64  `json:"credits"`
+	Model       string  `json:"model"`
+	Resolution  string  `json:"resolution,omitempty"`
+	BillingMode string  `json:"billingMode,omitempty"`
+	Price       float64 `json:"price,omitempty"`
+	Credits     float64 `json:"credits"`
 	// token 计费：单位均为「元 / 百万 tokens」。
 	// CachePrice 为缓存读取（命中）价，CacheWritePrice 为缓存写入（未命中）价。
 	InputPrice      float64 `json:"inputPrice,omitempty"`
@@ -126,9 +128,9 @@ type ModelCost struct {
 	OfficialCachePrice      float64 `json:"officialCachePrice,omitempty"`
 	OfficialCacheWritePrice float64 `json:"officialCacheWritePrice,omitempty"`
 	// Tiers 动态分档定价；为空时按上面的基础价计费。
-	Tiers       []ModelPriceTier `json:"tiers,omitempty"`
-	Vendor      string   `json:"vendor,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
+	Tiers  []ModelPriceTier `json:"tiers,omitempty"`
+	Vendor string           `json:"vendor,omitempty"`
+	Tags   []string         `json:"tags,omitempty"`
 	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。
 	Desc string `json:"desc,omitempty"`
 	// ReleaseDate 发布时间（YYYY-MM-DD），模型广场默认按它从新到旧排序。
