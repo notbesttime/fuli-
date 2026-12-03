@@ -98,15 +98,19 @@ export function AppTopNav() {
 
                         <div className="ml-auto flex h-full min-w-0 items-stretch">
                             <nav aria-label="控制台" className="hide-scrollbar mr-1 hidden h-16 min-w-0 items-center gap-6 overflow-x-auto md:flex">
-                                {accountNavigationTools.map((tool) => {
+                                {[...accountNavigationTools, ...accountNavigationTools].map((tool, index) => {
                                     const Icon = tool.icon;
                                     const active = tool.slug === activeToolSlug;
+                                    const spacer = index < accountNavigationTools.length;
                                     return (
                                         <Link
-                                            key={tool.slug}
+                                            key={tool.slug + (spacer ? "-spacer" : "")}
                                             href={`/${tool.slug}`}
+                                            aria-hidden={spacer || undefined}
+                                            tabIndex={spacer ? -1 : undefined}
                                             className={cn(
                                                 "relative flex h-16 shrink-0 items-center gap-2 text-sm leading-6 transition after:absolute after:inset-x-0 after:bottom-0 after:h-px",
+                                                spacer && "pointer-events-none invisible",
                                                 active
                                                     ? "font-medium text-stone-950 after:bg-stone-950 dark:text-stone-100 dark:after:bg-stone-100"
                                                     : "text-stone-500 after:bg-transparent hover:text-stone-950 dark:text-stone-400 dark:hover:text-stone-100",
