@@ -15,7 +15,7 @@ func AIModels(w http.ResponseWriter, r *http.Request) {
 		FailWithStatus(w, http.StatusUnauthorized, "无效的 API 密钥")
 		return
 	}
-	models, err := service.APIModelsForGroup(user.PreferredGroup)
+	models, err := service.APIModelsForGroup(user.PreferredGroup, service.APIKeyAllowedModelList(user.APIKey))
 	if err != nil {
 		log.Printf("list api models failed: %v", err)
 		FailWithStatus(w, http.StatusInternalServerError, "读取模型列表失败")

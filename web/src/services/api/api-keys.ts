@@ -1,11 +1,16 @@
-import { apiDelete, apiGet, apiPost } from "@/services/api/request";
-
 export type ApiKeySummary = {
     id: string;
     name: string;
     prefix: string;
     group: string;
+    provider?: string;
+    smartRoute?: boolean;
     active: boolean;
+    expiresAt?: string;
+    quotaLimit?: number;
+    quotaUsed?: number;
+    allowedModels?: string[];
+    allowedIPs?: string[];
     createdAt: string;
     lastUsedAt?: string;
 };
@@ -17,14 +22,33 @@ export type CreatedApiKey = {
     name: string;
     secret: string;
     group: string;
+    provider?: string;
+    smartRoute?: boolean;
+    expiresAt?: string;
+    quotaLimit?: number;
+    allowedModels?: string[];
+    allowedIPs?: string[];
     createdAt: string;
+    items?: CreatedApiKey[];
+};
+
+export type CreateApiKeyInput = {
+    name: string;
+    group: string;
+    provider?: string;
+    smartRoute?: boolean;
+    expiresAt?: string;
+    quantity?: number;
+    quotaLimit?: number;
+    allowedModels?: string[];
+    allowedIPs?: string[];
 };
 
 export async function fetchApiKeys(token: string) {
     return apiGet<ApiKeyListResponse>("/api/v1/api-keys", undefined, token);
 }
 
-export async function createApiKey(token: string, payload: { name: string; group: string }) {
+export async function createApiKey(token: string, payload: CreateApiKeyInput) {
     return apiPost<CreatedApiKey>("/api/v1/api-keys", payload, token);
 }
 

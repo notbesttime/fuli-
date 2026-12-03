@@ -30,15 +30,12 @@ func CreateUserAPIKey(w http.ResponseWriter, r *http.Request) {
 		FailWithStatus(w, http.StatusUnauthorized, "未登录或权限不足")
 		return
 	}
-	var input struct {
-		Name  string `json:"name"`
-		Group string `json:"group"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&input); err != nil {
+	var input service.CreateAPIKeyInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&input); err != nil {
 		Fail(w, "请求参数无效")
 		return
 	}
-	created, err := service.CreateAPIKey(user.ID, input.Name, input.Group)
+	created, err := service.CreateAPIKeys(user.ID, input)
 	if err != nil {
 		FailError(w, err)
 		return

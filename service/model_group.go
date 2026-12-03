@@ -38,6 +38,9 @@ func WithPersistedModelGroupSnapshot(ctx context.Context, user model.AuthUser, b
 		return ctx, err
 	}
 	settings = normalizeSettings(settings)
+	if billing.APIKeyID == "" && user.APIKey != nil {
+		billing.APIKeyID = user.APIKey.ID
+	}
 	group := billing.Group
 	if strings.TrimSpace(group) == "" {
 		group = user.PreferredGroup

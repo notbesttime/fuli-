@@ -443,8 +443,17 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 		}
 		return nil
 	}
+	if billing.APIKeyID != "" {
+		key, ok, err := repository.GetAPIKeyByID(billing.APIKeyID)
+		if err != nil {
+			return err
+		}
+		if ok && key.QuotaLimit > 0 && key.QuotaUsed+credits > key.QuotaLimit+0.000001 {
+			return safeMessageError{message: "API 密钥额度已用尽"}
+		}
+	}
 	timestamp := now()
-	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio})
+	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID})
 	_, ok, err := repository.ConsumeUserCredits(userID, credits, timestamp, model.CreditLog{
 		ID:        newID("credit"),
 		UserID:    userID,
@@ -459,6 +468,9 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 	}
 	if !ok {
 		return safeMessageError{message: "算力点不足"}
+	}
+	if billing.APIKeyID != "" {
+		_ = repository.AddAPIKeyQuotaUsage(billing.APIKeyID, credits)
 	}
 	return nil
 }
@@ -479,7 +491,10 @@ func RefundUserCredits(userID string, modelName string, credits float64, path st
 	if !ok {
 		return safeMessageError{message: "用户不存在"}
 	}
-	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio})
+	if billing.APIKeyID != "" {
+		_ = repository.AddAPIKeyQuotaUsage(billing.APIKeyID, -credits)
+	}
+	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID})
 	_, err = repository.SaveCreditLog(model.CreditLog{
 		ID:        newID("credit"),
 		UserID:    userID,

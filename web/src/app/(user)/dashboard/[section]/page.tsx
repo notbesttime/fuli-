@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { Activity, ArrowUpRight, BarChart3, Copy, KeyRound, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Trash2, UserRound, Wallet } from "lucide-react";
-import { Alert, App, Button, Collapse, Empty, Input, Modal, Popconfirm, Select, Skeleton, Tag } from "antd";
+import { Activity, ArrowUpRight, BarChart3, Bot, Copy, Globe, KeyRound, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from "lucide-react";
+import { Alert, App, Button, Collapse, DatePicker, Empty, Input, InputNumber, Modal, Popconfirm, Select, Skeleton, Switch, Tag } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { SummaryCards } from "../components/summary-cards";
 import { doneNavigationProgress, startNavigationProgress } from "@/components/layout/navigation-progress";
 import { AnalyticsCharts } from "../components/analytics-charts";
@@ -35,6 +36,7 @@ export default function DashboardPage() {
     const accessToken = useUserStore((state) => state.token);
     const user = useUserStore((state) => state.user);
     const pricingGroups = useConfigStore((state) => state.publicSettings?.modelChannel.pricing.groups);
+    const availableModels = useConfigStore((state) => state.publicSettings?.modelChannel.availableModels) || [];
     const selectedGroup = user?.preferredGroup || "default";
     const copyText = useCopyText();
     const [data, setData] = useState<CreditOverview | null>(null);
@@ -51,7 +53,16 @@ export default function DashboardPage() {
     const [keyModalOpen, setKeyModalOpen] = useState(false);
     const [keyName, setKeyName] = useState("");
     const [keyGroup, setKeyGroup] = useState<string>("");
-    const [revealedSecret, setRevealedSecret] = useState("");
+    const [keyProvider, setKeyProvider] = useState("openai");
+    const [keySmartRoute, setKeySmartRoute] = useState(false);
+    const [keyExpiryMode, setKeyExpiryMode] = useState("never");
+    const [keyCustomExpiry, setKeyCustomExpiry] = useState<Dayjs | null>(null);
+    const [keyQuantity, setKeyQuantity] = useState(1);
+    const [keyUnlimitedQuota, setKeyUnlimitedQuota] = useState(true);
+    const [keyQuotaLimit, setKeyQuotaLimit] = useState(1);
+    const [keyAllowedModels, setKeyAllowedModels] = useState<string[]>([]);
+    const [keyAllowedIPs, setKeyAllowedIPs] = useState("");
+    const [revealedSecrets, setRevealedSecrets] = useState<{ name: string; secret: string }[]>([]);
 
     const load = useCallback(async () => {
         if (!accessToken) return;
@@ -79,13 +90,13 @@ export default function DashboardPage() {
         }
     }, [accessToken]);
 
-    useEffect(() => { setData(null); setKeys([]); setRevealedSecret(""); void load(); }, [load]);
+    useEffect(() => { setData(null); setKeys([]); setRevealedSecrets([]); void load(); }, [load]);
     useEffect(() => {
         if (!accessToken) { doneNavigationProgress(); return; }
         if (loading || keysLoading) startNavigationProgress();
         else doneNavigationProgress();
     }, [accessToken, loading, keysLoading]);
-    useEffect(() => { if (active === "api-keys") void loadKeys(); else setRevealedSecret(""); }, [active, loadKeys]);
+    useEffect(() => { if (active === "api-keys") void loadKeys(); else setRevealedSecrets([]); }, [active, loadKeys]);
 
     const t = (key: Parameters<typeof consoleText>[1]) => consoleText(locale, key);
     const groups = useMemo(() => (pricingGroups || []).map((group) => ({ value: group.id, label: `${group.name}（×${group.ratio}）` })), [pricingGroups]);
@@ -101,15 +112,34 @@ export default function DashboardPage() {
     if (!current) notFound();
 
     async function createKey() {
-        if (!accessToken || !keyName.trim() || !keyGroup || keyCreating) return;
+        if (!accessToken || !keyName.trim() || keyCreating) return;
+        if (!keySmartRoute && !keyGroup) { setKeysError("请选择调用分组"); return; }
+        let expiresAt = "";
+        if (keyExpiryMode === "custom") {
+            if (!keyCustomExpiry || !keyCustomExpiry.isAfter(dayjs())) { setKeysError("请选择未来的到期时间"); return; }
+            expiresAt = keyCustomExpiry.toISOString();
+        } else if (keyExpiryMode === "1h") expiresAt = dayjs().add(1, "hour").toISOString();
+        else if (keyExpiryMode === "1d") expiresAt = dayjs().add(1, "day").toISOString();
+        else if (keyExpiryMode === "1mo") expiresAt = dayjs().add(1, "month").toISOString();
+        const allowedIPs = keyAllowedIPs.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean);
         setKeyCreating(true);
         setKeysError("");
         try {
-            const created = await createApiKey(accessToken, { name: keyName.trim(), group: keyGroup });
+            const created = await createApiKey(accessToken, {
+                name: keyName.trim(),
+                group: keySmartRoute ? "auto" : keyGroup,
+                provider: keyProvider,
+                smartRoute: keySmartRoute,
+                expiresAt,
+                quantity: keyQuantity,
+                quotaLimit: keyUnlimitedQuota ? 0 : keyQuotaLimit,
+                allowedModels: keyAllowedModels,
+                allowedIPs,
+            });
             if (useUserStore.getState().token !== accessToken) return;
-            setKeyName("");
+            const items = created.items?.length ? created.items : [created];
+            setRevealedSecrets(items.map((item) => ({ name: item.name, secret: item.secret })));
             setKeyModalOpen(false);
-            setRevealedSecret(created.secret);
             await loadKeys();
         } catch (reason) {
             setKeysError(reason instanceof Error ? reason.message : "创建 API 密钥失败");
@@ -207,7 +237,7 @@ export default function DashboardPage() {
                                 {keysError ? <Alert className="mb-4" type="error" showIcon title={keysError} action={<Button size="small" onClick={() => void loadKeys()}>{t("wallet.retry")}</Button>} /> : null}
                                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                                     <div><h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{t("dashboard.apiKeys")}</h2><p className="mt-1 text-xs text-stone-500">{t("dashboard.apiKeysEmpty")}</p></div>
-                                    <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroup(selectedGroup); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
+                                    <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroup(selectedGroup); setKeyProvider("openai"); setKeySmartRoute(false); setKeyExpiryMode("never"); setKeyCustomExpiry(null); setKeyQuantity(1); setKeyUnlimitedQuota(true); setKeyQuotaLimit(1); setKeyAllowedModels([]); setKeyAllowedIPs(""); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
                                 </div>
                                 {keysLoading ? <Skeleton active paragraph={{ rows: 3 }} /> : keys.length ? (
                                     <div className="divide-y divide-stone-200 rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
@@ -215,7 +245,16 @@ export default function DashboardPage() {
                                             <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                                                 <div className="min-w-0">
                                                     <div className="flex flex-wrap items-center gap-2"><KeyRound className="size-4 text-stone-400" /><span className="truncate text-sm font-medium text-stone-800 dark:text-stone-200">{item.name}</span><code className="text-xs text-stone-500">{item.prefix}</code><Tag color={item.active ? "green" : "default"}>{item.active ? (locale === "zh-CN" ? "有效" : "Active") : (locale === "zh-CN" ? "已撤销" : "Revoked")}</Tag></div>
-                                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500"><Tag>{item.group}</Tag><span>{new Date(item.createdAt).toLocaleString(locale)}</span>{item.lastUsedAt ? <span>{locale === "zh-CN" ? "最近使用" : "Last used"}: {new Date(item.lastUsedAt).toLocaleString(locale)}</span> : null}</div>
+                                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                                                        <Tag>{item.smartRoute ? "智能路由" : item.group}</Tag>
+                                                        <Tag color="blue">{item.provider === "anthropic" ? "Anthropic" : item.provider === "other" ? "其他" : "OpenAI"}</Tag>
+                                                        <span>{item.expiresAt ? `有效期至 ${new Date(item.expiresAt).toLocaleString(locale)}` : "永久有效"}</span>
+                                                        <span>{item.quotaLimit && item.quotaLimit > 0 ? `额度 ${formatCredits(item.quotaUsed || 0)} / ${formatCredits(item.quotaLimit)}` : "无限额度"}</span>
+                                                        {item.allowedModels?.length ? <span>模型限制 {item.allowedModels.length} 个</span> : null}
+                                                        {item.allowedIPs?.length ? <span>IP 白名单 {item.allowedIPs.length} 条</span> : null}
+                                                        <span>{new Date(item.createdAt).toLocaleString(locale)}</span>
+                                                        {item.lastUsedAt ? <span>{locale === "zh-CN" ? "最近使用" : "Last used"}: {new Date(item.lastUsedAt).toLocaleString(locale)}</span> : null}
+                                                    </div>
                                                 </div>
                                                 {item.active ? <Popconfirm title={locale === "zh-CN" ? "确定撤销此密钥？撤销后无法恢复。" : "Revoke this key? This cannot be undone."} okText={locale === "zh-CN" ? "撤销" : "Revoke"} cancelText={locale === "zh-CN" ? "取消" : "Cancel"} okButtonProps={{ danger: true, loading: revokingId === item.id }} onConfirm={() => deleteKey(item.id)}><Button size="small" danger icon={<Trash2 size={13} />} disabled={!!revokingId}>{t("dashboard.apiKeyDelete")}</Button></Popconfirm> : null}
                                             </div>
@@ -223,6 +262,7 @@ export default function DashboardPage() {
                                     </div>
                                 ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dashboard.apiKeyEmpty")} />}
                                 <Modal
+                                    width={640}
                                     title={locale === "zh-CN" ? "创建 API 密钥" : "Create API key"}
                                     open={keyModalOpen}
                                     onCancel={() => { if (!keyCreating) { setKeyModalOpen(false); setKeyName(""); } }}
@@ -231,29 +271,94 @@ export default function DashboardPage() {
                                     cancelButtonProps={{ disabled: keyCreating }}
                                     okText={locale === "zh-CN" ? "创建" : "Create"}
                                     cancelText={locale === "zh-CN" ? "取消" : "Cancel"}
-                                    okButtonProps={{ disabled: !keyName.trim() || !keyGroup }}
+                                    okButtonProps={{ disabled: !keyName.trim() || (!keySmartRoute && !keyGroup) }}
                                 >
-                                    <div className="space-y-3 py-2">
+                                    <div className="space-y-5 py-2">
                                         <div>
-                                            <div className="mb-1 text-sm text-stone-600 dark:text-stone-300">{t("dashboard.apiKeyName")}</div>
-                                            <Input value={keyName} onChange={(event) => setKeyName(event.target.value)} placeholder={locale === "zh-CN" ? "例如：脚本批处理" : "e.g. batch script"} maxLength={40} />
+                                            <div className="mb-1.5 text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "名称" : "Name"}</div>
+                                            <Input value={keyName} onChange={(event) => setKeyName(event.target.value)} placeholder={locale === "zh-CN" ? "输入名称" : "Enter a name"} maxLength={80} />
                                         </div>
                                         <div>
-                                            <div className="mb-1 text-sm text-stone-600 dark:text-stone-300">{t("dashboard.apiKeyGroup")}</div>
-                                            <Select className="w-full" value={keyGroup || undefined} onChange={setKeyGroup} options={groups} placeholder={locale === "zh-CN" ? "选择分组" : "Pick a group"} />
-                                            <div className="mt-1 text-xs text-stone-500">{t("profile.groupHelp")}</div>
+                                            <div className="mb-1.5 text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "提供商" : "Provider"}</div>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {[{ id: "anthropic", label: "Anthropic", Icon: Bot }, { id: "openai", label: "OpenAI", Icon: Sparkles }, { id: "other", label: "其他", Icon: Globe }].map(({ id, label, Icon }) => (
+                                                    <button key={id} type="button" onClick={() => setKeyProvider(id)} className={cn("flex h-16 flex-col items-center justify-center gap-1 rounded-xl border text-xs transition", keyProvider === id ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300" : "border-stone-200 bg-white text-stone-600 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300")}>
+                                                        <Icon className="size-5" />
+                                                        <span>{label}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
+                                        <div>
+                                            <div className="mb-1.5 flex items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "分组" : "Group"}</span>
+                                                <span className="flex items-center gap-2 text-xs text-stone-500"><span>{locale === "zh-CN" ? "智能路由" : "Smart route"}</span><Switch size="small" checked={keySmartRoute} onChange={setKeySmartRoute} /></span>
+                                            </div>
+                                            <Select className="w-full" disabled={keySmartRoute} value={keySmartRoute ? undefined : keyGroup || undefined} onChange={setKeyGroup} options={groups} placeholder={keySmartRoute ? "自动选择支持当前模型的低价分组" : "选择一个分组"} showSearch optionFilterProp="label" />
+                                            <div className="mt-1 text-xs text-stone-500">{keySmartRoute ? "开启后不固定分组，按模型和分组倍率自动路由。" : t("profile.groupHelp")}</div>
+                                        </div>
+                                        <div>
+                                            <div className="mb-1.5 text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "过期时间" : "Expiration"}</div>
+                                            <div className="flex gap-2">
+                                                <Select className="min-w-0 flex-1" value={keyExpiryMode} onChange={setKeyExpiryMode} options={[{ value: "never", label: "永不过期" }, { value: "1h", label: "1 小时" }, { value: "1d", label: "1 天" }, { value: "1mo", label: "1 个月" }, { value: "custom", label: "自定义时间" }]} />
+                                                {keyExpiryMode === "custom" ? <DatePicker className="min-w-0 flex-1" showTime value={keyCustomExpiry} onChange={setKeyCustomExpiry} disabledDate={(current) => current.isBefore(dayjs().startOf("day"))} /> : null}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="mb-1.5 text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "数量" : "Quantity"}</div>
+                                            <InputNumber className="w-full" min={1} max={20} precision={0} value={keyQuantity} onChange={(value) => setKeyQuantity(Number(value) || 1)} />
+                                            <div className="mt-1 text-xs text-stone-500">一次性创建多个密钥时，名称会自动添加序号后缀。</div>
+                                        </div>
+                                        <div className="rounded-xl border border-stone-200 p-3 dark:border-stone-700">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div>
+                                                    <div className="text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "额度设置" : "Quota"}</div>
+                                                    <div className="mt-0.5 text-xs text-stone-500">{locale === "zh-CN" ? "设置该密钥可消耗的算力点上限" : "Limit credits this key can spend"}</div>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-2 text-xs text-stone-500"><span>{locale === "zh-CN" ? "无限配额" : "Unlimited"}</span><Switch checked={keyUnlimitedQuota} onChange={setKeyUnlimitedQuota} /></div>
+                                            </div>
+                                            {!keyUnlimitedQuota ? <InputNumber className="mt-3 w-full" min={0.000001} step={0.1} value={keyQuotaLimit} onChange={(value) => setKeyQuotaLimit(Number(value) || 0)} addonAfter="算力点" /> : null}
+                                        </div>
+                                        <Collapse
+                                            ghost
+                                            items={[{
+                                                key: "advanced",
+                                                label: <span className="text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "高级设置" : "Advanced"}</span>,
+                                                children: (
+                                                    <div className="space-y-4">
+                                                        <div>
+                                                            <div className="mb-1.5 text-xs font-medium text-stone-600 dark:text-stone-300">{locale === "zh-CN" ? "模型限制" : "Allowed models"}</div>
+                                                            <Select mode="multiple" allowClear className="w-full" value={keyAllowedModels} onChange={setKeyAllowedModels} options={availableModels.map((model) => ({ value: model, label: model }))} placeholder="留空表示允许所有模型" maxTagCount="responsive" showSearch optionFilterProp="label" />
+                                                            <div className="mt-1 text-xs text-stone-500">限制此密钥可使用的模型，留空表示允许所有。</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="mb-1.5 text-xs font-medium text-stone-600 dark:text-stone-300">{locale === "zh-CN" ? "IP 白名单（支持 CIDR 表达式）" : "IP allowlist (CIDR supported)"}</div>
+                                                            <Input.TextArea rows={4} value={keyAllowedIPs} onChange={(event) => setKeyAllowedIPs(event.target.value)} placeholder={"每行一个 IP，留空表示不限制\n例如：203.0.113.10\n10.0.0.0/8"} />
+                                                            <div className="mt-1 text-xs text-stone-500">请勿过度信任此功能，IP 可能被伪造，建议配合网关使用。</div>
+                                                        </div>
+                                                    </div>
+                                                ),
+                                            }]}
+                                        />
                                     </div>
                                 </Modal>
                                 <Modal
                                     title={locale === "zh-CN" ? "请立即复制密钥" : "Copy your API key now"}
-                                    open={!!revealedSecret}
-                                    onCancel={() => setRevealedSecret("")}
+                                    open={revealedSecrets.length > 0}
+                                    onCancel={() => setRevealedSecrets([])}
                                     maskClosable={false}
-                                    footer={<Button type="primary" onClick={() => setRevealedSecret("")}>{locale === "zh-CN" ? "完成" : "Done"}</Button>}
+                                    footer={<Button type="primary" onClick={() => setRevealedSecrets([])}>{locale === "zh-CN" ? "完成" : "Done"}</Button>}
                                 >
                                     <Alert className="mb-3" type="warning" showIcon title={locale === "zh-CN" ? "完整密钥只显示这一次，请妥善保存。关闭后无法再次查看。" : "The full key is shown only once. Save it now; it cannot be viewed again after closing."} />
-                                    <div className="flex gap-2"><Input readOnly value={revealedSecret} /><Button icon={<Copy size={14} />} onClick={() => copyText(revealedSecret, locale === "zh-CN" ? "密钥已复制" : "API key copied")}>{t("dashboard.apiKeyCopy")}</Button></div>
+                                    <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+                                        {revealedSecrets.map((item, index) => (
+                                            <div key={item.name + index}>
+                                                <div className="mb-1 text-xs text-stone-500">{item.name}</div>
+                                                <div className="flex gap-2"><Input readOnly value={item.secret} /><Button icon={<Copy size={14} />} onClick={() => copyText(item.secret, locale === "zh-CN" ? "密钥已复制" : "API key copied")}>{t("dashboard.apiKeyCopy")}</Button></div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {revealedSecrets.length > 1 ? <Button className="mt-3 w-full" onClick={() => copyText(revealedSecrets.map((item) => item.secret).join("\n"), "全部密钥已复制")}>复制全部密钥</Button> : null}
                                 </Modal>
                             </section>
                         ) : null}

@@ -72,6 +72,7 @@ type AuthUser struct {
 	Credits        float64  `json:"credits"`
 	CreatedAt      string   `json:"createdAt"`
 	UpdatedAt      string   `json:"updatedAt"`
+	APIKey         *APIKey  `json:"-"`
 }
 
 // AuthSession 登录会话信息。

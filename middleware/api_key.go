@@ -31,6 +31,18 @@ func APIKeyAuth(c *gin.Context) {
 		c.Abort()
 		return
 	}
+	if key := user.APIKey; key != nil {
+		if !service.APIKeyAllowsIP(*key, c.ClientIP()) {
+			handler.FailWithStatus(c.Writer, http.StatusForbidden, "IP 不在密钥白名单中")
+			c.Abort()
+			return
+		}
+		if key.QuotaLimit > 0 && key.QuotaUsed >= key.QuotaLimit {
+			handler.FailWithStatus(c.Writer, http.StatusTooManyRequests, "API 密钥额度已用尽")
+			c.Abort()
+			return
+		}
+	}
 	c.Request = c.Request.WithContext(service.WithUser(c.Request.Context(), user))
 	c.Next()
 }

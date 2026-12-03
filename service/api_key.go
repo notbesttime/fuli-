@@ -5,7 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,10 +31,44 @@ func ListAPIKeys(userID string) ([]model.APIKeySummary, error) {
 	return items, nil
 }
 
+type CreateAPIKeyInput struct {
+	Name          string   `json:"name"`
+	Group         string   `json:"group"`
+	Provider      string   `json:"provider"`
+	SmartRoute    bool     `json:"smartRoute"`
+	ExpiresAt     string   `json:"expiresAt"`
+	Quantity      int      `json:"quantity"`
+	QuotaLimit    float64  `json:"quotaLimit"`
+	AllowedModels []string `json:"allowedModels"`
+	AllowedIPs    []string `json:"allowedIPs"`
+}
+
 func CreateAPIKey(userID, name, group string) (model.APIKeyCreated, error) {
-	name, group = strings.TrimSpace(name), strings.TrimSpace(group)
+	return CreateAPIKeys(userID, CreateAPIKeyInput{Name: name, Group: group})
+}
+
+func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated, error) {
+	name := strings.TrimSpace(input.Name)
 	if name == "" || utf8.RuneCountInString(name) > 191 {
 		return model.APIKeyCreated{}, safeMessageError{message: "密钥名称不能为空且不能超过 191 个字符"}
+	}
+	quantity := input.Quantity
+	if quantity <= 0 {
+		quantity = 1
+	}
+	if quantity > 20 {
+		return model.APIKeyCreated{}, safeMessageError{message: "一次最多创建 20 个密钥"}
+	}
+	provider := strings.ToLower(strings.TrimSpace(input.Provider))
+	if provider == "" {
+		provider = "openai"
+	}
+	if provider != "openai" && provider != "anthropic" && provider != "other" {
+		return model.APIKeyCreated{}, safeMessageError{message: "不支持的密钥类型"}
+	}
+	group := strings.TrimSpace(input.Group)
+	if input.SmartRoute {
+		group = "auto"
 	}
 	if group == "" {
 		return model.APIKeyCreated{}, safeMessageError{message: "请选择调用分组"}
@@ -41,19 +78,108 @@ func CreateAPIKey(userID, name, group string) (model.APIKeyCreated, error) {
 		return model.APIKeyCreated{}, err
 	}
 	settings = normalizeSettings(settings)
-	if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, group); err != nil {
-		return model.APIKeyCreated{}, err
+	if !input.SmartRoute {
+		if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, group); err != nil {
+			return model.APIKeyCreated{}, err
+		}
 	}
-	secret, err := generateAPIKeySecret()
+	expiresAt := ""
+	if raw := strings.TrimSpace(input.ExpiresAt); raw != "" {
+		parsed, parseErr := time.Parse(time.RFC3339, raw)
+		if parseErr != nil {
+			return model.APIKeyCreated{}, safeMessageError{message: "到期时间格式无效"}
+		}
+		if !parsed.After(time.Now()) {
+			return model.APIKeyCreated{}, safeMessageError{message: "到期时间必须晚于当前时间"}
+		}
+		expiresAt = parsed.UTC().Format(time.RFC3339)
+	}
+	if input.QuotaLimit < 0 {
+		return model.APIKeyCreated{}, safeMessageError{message: "额度不能为负数"}
+	}
+	allowedModels, err := normalizeAPIKeyAllowedModels(settings, input.AllowedModels)
 	if err != nil {
 		return model.APIKeyCreated{}, err
 	}
-	createdAt := now()
-	key := model.APIKey{ID: newID("apikey"), UserID: userID, Name: name, KeyHash: hashAPIKeySecret(secret), Prefix: secret[:12], Group: group, Active: true, CreatedAt: createdAt}
-	if err := repository.CreateAPIKey(key); err != nil {
+	allowedIPs, err := normalizeAPIKeyAllowedIPs(input.AllowedIPs)
+	if err != nil {
 		return model.APIKeyCreated{}, err
 	}
-	return model.APIKeyCreated{ID: key.ID, Name: key.Name, Secret: secret, Group: key.Group, CreatedAt: key.CreatedAt}, nil
+	modelsJSON, _ := json.Marshal(allowedModels)
+	ipsJSON, _ := json.Marshal(allowedIPs)
+	items := make([]model.APIKeyCreated, 0, quantity)
+	for index := 0; index < quantity; index++ {
+		keyName := name
+		if quantity > 1 {
+			keyName = fmt.Sprintf("%s-%d", name, index+1)
+		}
+		secret, err := generateAPIKeySecret()
+		if err != nil {
+			return model.APIKeyCreated{}, err
+		}
+		createdAt := now()
+		key := model.APIKey{
+			ID: newID("apikey"), UserID: userID, Name: keyName, KeyHash: hashAPIKeySecret(secret), Prefix: secret[:12],
+			Group: group, Provider: provider, SmartRoute: input.SmartRoute, Active: true, ExpiresAt: expiresAt,
+			QuotaLimit: input.QuotaLimit, AllowedModels: string(modelsJSON), AllowedIPs: string(ipsJSON), CreatedAt: createdAt,
+		}
+		if err := repository.CreateAPIKey(key); err != nil {
+			return model.APIKeyCreated{}, err
+		}
+		items = append(items, model.APIKeyCreated{
+			ID: key.ID, Name: key.Name, Secret: secret, Group: key.Group, Provider: key.Provider,
+			SmartRoute: key.SmartRoute, ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit,
+			AllowedModels: allowedModels, AllowedIPs: allowedIPs, CreatedAt: key.CreatedAt,
+		})
+	}
+	result := items[0]
+	result.Items = items
+	return result, nil
+}
+
+func normalizeAPIKeyAllowedModels(settings model.Settings, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	available := map[string]bool{}
+	for _, name := range settings.Public.ModelChannel.AvailableModels {
+		available[strings.TrimSpace(name)] = true
+	}
+	seen := map[string]bool{}
+	result := make([]string, 0, len(raw))
+	for _, name := range raw {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			continue
+		}
+		if !available[name] {
+			return nil, safeMessageError{message: "模型不在可用列表中：" + name}
+		}
+		seen[name] = true
+		result = append(result, name)
+	}
+	return result, nil
+}
+
+func normalizeAPIKeyAllowedIPs(raw []string) ([]string, error) {
+	seen := map[string]bool{}
+	result := make([]string, 0, len(raw))
+	for _, value := range raw {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		if strings.Contains(value, "/") {
+			if _, _, err := net.ParseCIDR(value); err != nil {
+				return nil, safeMessageError{message: "IP 白名单格式无效：" + value}
+			}
+		} else if net.ParseIP(value) == nil {
+			return nil, safeMessageError{message: "IP 白名单格式无效：" + value}
+		}
+		seen[value] = true
+		result = append(result, value)
+	}
+	return result, nil
 }
 
 func RevokeAPIKey(id, userID string) error {
@@ -97,6 +223,7 @@ func AuthenticateAPIKey(secret string) (model.AuthUser, error) {
 	}
 	authUser := model.PublicUser(user)
 	authUser.PreferredGroup = key.Group
+	authUser.APIKey = &key
 	return authUser, nil
 }
 

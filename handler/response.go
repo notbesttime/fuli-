@@ -36,7 +36,12 @@ func writeJSONWithStatus(w http.ResponseWriter, status int, value any) {
 func FailError(w http.ResponseWriter, err error) {
 	log.Printf("request failed: %v", err)
 	if safe, ok := err.(interface{ SafeMessage() string }); ok {
-		Fail(w, safe.SafeMessage())
+		message := safe.SafeMessage()
+		if message == "API 密钥额度已用尽" {
+			FailWithStatus(w, http.StatusTooManyRequests, message)
+			return
+		}
+		Fail(w, message)
 		return
 	}
 	Fail(w, "操作失败")

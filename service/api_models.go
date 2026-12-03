@@ -9,7 +9,7 @@ import (
 
 // APIModelsForGroup 返回某个调用分组下已定价、已启用渠道可用的模型。
 // 用于 OpenAI 兼容的 GET /v1/models，让第三方客户端能发现模型。
-func APIModelsForGroup(group string) ([]string, error) {
+func APIModelsForGroup(group string, allowedModels []string) ([]string, error) {
 	group = strings.TrimSpace(group)
 	if group == "" {
 		group = model.DefaultUserGroup
@@ -18,17 +18,23 @@ func APIModelsForGroup(group string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowedSet := map[string]bool{}
+	for _, name := range allowedModels {
+		allowedSet[strings.TrimSpace(name)] = true
+	}
 	seen := map[string]bool{}
 	result := []string{}
 	for _, channel := range settings.ModelChannel.Channels {
 		if !channel.Enabled {
 			continue
 		}
-		allowed := len(channel.Groups) == 0
-		for _, item := range channel.Groups {
-			if item == group {
-				allowed = true
-				break
+		allowed := group == "auto" || len(channel.Groups) == 0
+		if group != "auto" {
+			for _, item := range channel.Groups {
+				if item == group {
+					allowed = true
+					break
+				}
 			}
 		}
 		if !allowed {
@@ -36,7 +42,7 @@ func APIModelsForGroup(group string) ([]string, error) {
 		}
 		for _, name := range channel.Models {
 			name = strings.TrimSpace(name)
-			if name == "" || seen[name] {
+			if name == "" || seen[name] || (len(allowedSet) > 0 && !allowedSet[name]) {
 				continue
 			}
 			seen[name] = true

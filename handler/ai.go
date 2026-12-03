@@ -32,7 +32,14 @@ func selectAIRequestChannel(r *http.Request, user model.AuthUser, modelName stri
 	if !service.UserCanUseRemoteModelChannel(user) {
 		return model.ModelChannel{}, "", fmt.Errorf("当前账号未开放云端渠道")
 	}
-	ctx, err := service.WithModelGroupSnapshot(r.Context(), user, requestedGroup...)
+	if !service.APIKeyAllowsModel(user, modelName) {
+		return model.ModelChannel{}, "", fmt.Errorf("API 密钥不允许使用该模型")
+	}
+	groups := requestedGroup
+	if user.APIKey != nil && user.APIKey.SmartRoute && len(groups) == 0 {
+		groups = []string{service.ResolveSmartGroupForModel(modelName)}
+	}
+	ctx, err := service.WithModelGroupSnapshot(r.Context(), user, groups...)
 	if err != nil {
 		return model.ModelChannel{}, "", err
 	}
@@ -47,8 +54,12 @@ func failAIChannelSelect(w http.ResponseWriter, err error, fallback string) {
 		return
 	}
 	message := strings.TrimSpace(err.Error())
+	if message == "API 密钥不允许使用该模型" {
+		FailWithStatus(w, http.StatusForbidden, message)
+		return
+	}
 	switch message {
-	case "当前账号未开放云端渠道", "请先登录", "缺少模型名称", "缺少模型渠道", "本地渠道不存在", "本地渠道配置不完整", "本地渠道不支持该模型", "指定模型渠道不可用", "模型未开放":
+	case "当前账号未开放云端渠道", "请先登录", "缺少模型名称", "缺少模型渠道", "本地渠道不存在", "本地渠道配置不完整", "本地渠道不支持该模型", "指定模型渠道不可用", "模型未开放", "API 密钥不允许使用该模型":
 		Fail(w, message)
 	default:
 		Fail(w, fallback)

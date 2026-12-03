@@ -43,6 +43,17 @@ func TouchAPIKey(id, usedAt string) error {
 	}
 	return db.Model(&model.APIKey{}).Where("id = ? AND active = ?", id, true).Update("last_used_at", usedAt).Error
 }
+
+// AddAPIKeyQuotaUsage 增减单个 API Key 的已用额度，不会低于 0。
+func AddAPIKeyQuotaUsage(id string, delta float64) error {
+	db, err := DB()
+	if err != nil {
+		return err
+	}
+	return db.Model(&model.APIKey{}).Where("id = ?", id).
+		UpdateColumn("quota_used", gorm.Expr("GREATEST(quota_used + ?, 0)", delta)).Error
+}
+
 func RevokeUserAPIKey(id, userID string) (bool, error) {
 	db, err := DB()
 	if err != nil {
