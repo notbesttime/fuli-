@@ -146,6 +146,7 @@ func New() *gin.Engine {
 	externalV1.POST("/images/generations", gin.WrapF(handler.AIImagesGenerations))
 	externalV1.POST("/images/edits", gin.WrapF(handler.AIImagesEdits))
 	externalV1.POST("/responses", gin.WrapF(handler.AIResponses))
+	externalV1.GET("/models", gin.WrapF(handler.AIModels))
 	externalV1.POST("/chat/completions", gin.WrapF(handler.AIChatCompletions))
 	externalV1.POST("/audio/speech", gin.WrapF(handler.AIAudioSpeech))
 	externalV1.GET("/tts/voices", gin.WrapF(handler.AITTSVoices))
