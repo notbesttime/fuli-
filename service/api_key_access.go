@@ -105,6 +105,9 @@ func ResolveSmartGroupForModel(modelName string) string {
 	if len(candidates) == 0 {
 		return model.DefaultUserGroup
 	}
+	if candidates[model.DefaultUserGroup] {
+		return model.DefaultUserGroup
+	}
 	result := model.DefaultUserGroup
 	best := groupRatio[result]
 	if best <= 0 {
