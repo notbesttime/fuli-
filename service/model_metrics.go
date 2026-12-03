@@ -55,27 +55,46 @@ func RecordModelTokenUsage(userID, modelName string, inputTokens, outputTokens, 
 
 // ModelMetricSnapshot 聚合窗口内指标；窗口内无调用的模型标记 Idle。
 func ModelMetricSnapshot(window time.Duration) (map[string]ModelMetricSample, error) {
-	since := time.Now().Add(-window).UTC().Format(time.RFC3339)
-	rows, err := repository.AggregateModelMetrics(since)
+	until := time.Now().UTC()
+	since := until.Add(-window).Format(time.RFC3339)
+	events, err := repository.ListModelMetricEvents("", since, until.Format(time.RFC3339))
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string]ModelMetricSample, len(rows))
-	for _, row := range rows {
-		sample := ModelMetricSample{Model: row.Model, Calls: row.Calls, Failed: row.Failed, SuccessRate: 1}
-		if row.Calls > 0 {
-			sample.SuccessRate = float64(row.Calls-row.Failed) / float64(row.Calls)
+	type aggregate struct {
+		sample       ModelMetricSample
+		totalLatency int64
+		throughput   float64
+		throughputN  int
+	}
+	byModel := map[string]*aggregate{}
+	for _, event := range events {
+		item, ok := byModel[event.Model]
+		if !ok {
+			item = &aggregate{sample: ModelMetricSample{Model: event.Model}}
+			byModel[event.Model] = item
 		}
-		sample.AvgLatencyMs = row.AvgDurationMs
-		// 优先用真实输出 token；没有则按响应字符估算。
-		tokens := float64(row.SumOutTokens)
-		if tokens <= 0 {
-			tokens = float64(row.SumChars) / 2
+		item.sample.Calls++
+		if event.Status == 0 || event.Status >= 400 {
+			item.sample.Failed++
 		}
-		if sample.AvgLatencyMs > 0 && row.Calls > 0 {
-			sample.AvgThroughput = (tokens / float64(row.Calls)) / (sample.AvgLatencyMs / 1000)
+		item.totalLatency += event.DurationMs
+		if event.OutputTokens >= 32 && event.DurationMs > 0 {
+			item.throughput += float64(event.OutputTokens) * 1000 / float64(event.DurationMs)
+			item.throughputN++
 		}
-		result[row.Model] = sample
+	}
+	result := make(map[string]ModelMetricSample, len(byModel))
+	for name, item := range byModel {
+		item.sample.SuccessRate = 1
+		if item.sample.Calls > 0 {
+			item.sample.SuccessRate = float64(item.sample.Calls-item.sample.Failed) / float64(item.sample.Calls)
+			item.sample.AvgLatencyMs = float64(item.totalLatency) / float64(item.sample.Calls)
+		}
+		if item.throughputN > 0 {
+			item.sample.AvgThroughput = item.throughput / float64(item.throughputN)
+		}
+		result[name] = item.sample
 	}
 	return result, nil
 }

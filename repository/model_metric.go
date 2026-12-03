@@ -40,7 +40,7 @@ func AggregateModelMetrics(since string) ([]model.ModelMetricAggregate, error) {
 	}
 	rows := make([]model.ModelMetricAggregate, 0)
 	err = db.Model(&model.ModelMetricEvent{}).
-		Select("model, COUNT(*) as calls, SUM(CASE WHEN status = 0 OR status >= 400 THEN 1 ELSE 0 END) as failed, AVG(duration_ms) as avg_duration_ms, SUM(response_chars) as sum_chars, SUM(output_tokens) as sum_out_tokens").
+		Select("model, COUNT(*) as calls, SUM(CASE WHEN status = 0 OR status >= 400 THEN 1 ELSE 0 END) as failed, AVG(duration_ms) as avg_duration_ms, SUM(response_chars) as sum_chars, SUM(output_tokens) as sum_out_tokens, AVG(CASE WHEN output_tokens >= 32 AND duration_ms > 0 THEN output_tokens * 1000.0 / duration_ms END) as avg_throughput").
 		Where("created_at >= ?", since).
 		Group("model").
 		Scan(&rows).Error
