@@ -99,7 +99,7 @@ function modelKind(model: string): MarketModel["kind"] {
 function entryPrice(entry: AdminModelCost | undefined, creditRate = 1) {
     if (!entry) return 0;
     // token 计费按输入单价展示，单位元/百万 tokens。
-    if (entry.billingMode === "token") return round4(Number(entry.inputPrice) || 0);
+    if (entry.billingMode === "token") return round4(Number(entry.officialInputPrice) || Number(entry.inputPrice) || 0);
     const price = Number(entry.price) || 0;
     if (price > 0) return round4(price);
     const credits = Number(entry.credits) || 0;

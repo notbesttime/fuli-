@@ -20,7 +20,7 @@ const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "�
 const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
 
 type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number };
-type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number };
+type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number; officialInputPrice?: number; officialOutputPrice?: number; officialCachePrice?: number; officialCacheWritePrice?: number };
 
 export default function AdminModelsPage() {
     const { costs, groups, creditRate, currency, modelOptions, channelModels, availableModels, defaults, isLoading, isSaving, unitsFor, saveCosts, savePricing, saveDefaults, saveAvailableModels } = useAdminModels();
@@ -127,10 +127,10 @@ export default function AdminModelsPage() {
             outputPrice: Number(cost?.outputPrice) || 0,
             cachePrice: Number(cost?.cachePrice) || 0,
             cacheWritePrice: Number(cost?.cacheWritePrice) || 0,
-            officialInputPrice: Number(cost?.officialInputPrice) || 0,
-            officialOutputPrice: Number(cost?.officialOutputPrice) || 0,
-            officialCachePrice: Number(cost?.officialCachePrice) || 0,
-            officialCacheWritePrice: Number(cost?.officialCacheWritePrice) || 0,
+            officialInputPrice: Number(cost?.officialInputPrice) || undefined,
+            officialOutputPrice: Number(cost?.officialOutputPrice) || undefined,
+            officialCachePrice: Number(cost?.officialCachePrice) || undefined,
+            officialCacheWritePrice: Number(cost?.officialCacheWritePrice) || undefined,
             tiers: (cost?.tiers || []).map((tier) => ({ ...tier })),
         });
         setCostEditing({ index });
@@ -562,7 +562,7 @@ export default function AdminModelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="inputPrice" label="标准输入价（官网参考）">
+                            <Form.Item name="inputPrice" label="标准价（官网参考）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
                             </Form.Item>
                         </Col>
@@ -581,23 +581,26 @@ export default function AdminModelsPage() {
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="未填则按输入价" />
                             </Form.Item>
                         </Col>
+                        <Col span={24}>
+                            <Alert type="info" showIcon title="实际计费基础价留空或 0 时回退标准价；最终用户价 = 实际计费基础价 × 分组倍率。动态档位价优先，之后同样乘分组倍率。" />
+                        </Col>
                         <Col span={8}>
-                            <Form.Item name="officialInputPrice" label="显示输入价（实际计费）">
+                            <Form.Item name="officialInputPrice" label="实际输入价（留空=标准价）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialOutputPrice" label="显示输出价（实际计费）">
+                            <Form.Item name="officialOutputPrice" label="实际输出价（留空=标准价）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialCachePrice" label="显示缓存读价（实际计费）">
+                            <Form.Item name="officialCachePrice" label="实际缓存读价（留空=标准价）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="officialCacheWritePrice" label="显示缓存写价（实际计费）">
+                            <Form.Item name="officialCacheWritePrice" label="实际缓存写价（留空=标准价）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
                             </Form.Item>
                         </Col>
