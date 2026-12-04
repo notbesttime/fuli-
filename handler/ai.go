@@ -44,7 +44,7 @@ func selectAIRequestChannel(r *http.Request, user model.AuthUser, modelName stri
 		return model.ModelChannel{}, "", err
 	}
 	*r = *r.WithContext(ctx)
-	channel, err := service.SelectModelChannelInContext(ctx, modelName, channelID, publicOnly)
+	channel, err := service.SelectModelChannelInContext(ctx, modelName, service.ResolvePublicChannelID(channelID), publicOnly)
 	return channel, "", err
 }
 

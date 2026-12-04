@@ -1831,6 +1831,24 @@ func PublicChannelID(id string) string {
 	return "ch-" + providerSecureHash([]string{"public-channel", id})
 }
 
+// ResolvePublicChannelID 把前端持有的公开渠道 ID 还原为真实渠道 ID；未知 ID 原样返回。
+func ResolvePublicChannelID(id string) string {
+	id = strings.TrimSpace(id)
+	if !strings.HasPrefix(id, "ch-") {
+		return id
+	}
+	settings, err := repository.GetSettings()
+	if err != nil {
+		return id
+	}
+	for _, channel := range settings.Private.Channels {
+		if PublicChannelID(channel.ID) == id {
+			return channel.ID
+		}
+	}
+	return id
+}
+
 func modelChannelsForModel(channels []model.ModelChannel, modelName string) []model.ModelChannel {
 	result := []model.ModelChannel{}
 	for _, channel := range channels {
