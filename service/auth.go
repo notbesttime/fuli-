@@ -443,12 +443,30 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 		}
 		return nil
 	}
+	sharedQuota, quotaErr := modelGroupSharedQuota(billing.Group)
+	if quotaErr != nil {
+		return quotaErr
+	}
+	quotaReserved := false
+	if sharedQuota > 0 {
+		ok, err := repository.AddModelGroupUsage(billing.Group, 1, sharedQuota)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return safeMessageError{message: "福利生图次数已用完"}
+		}
+		quotaReserved = true
+	}
 	if billing.APIKeyID != "" {
 		key, ok, err := repository.GetAPIKeyByID(billing.APIKeyID)
 		if err != nil {
 			return err
 		}
 		if ok && key.QuotaLimit > 0 && key.QuotaUsed+credits > key.QuotaLimit+0.000001 {
+			if quotaReserved {
+				_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+			}
 			return safeMessageError{message: "API 密钥额度已用尽"}
 		}
 	}
@@ -464,9 +482,15 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 		CreatedAt: timestamp,
 	}, workflowTask)
 	if err != nil {
+		if quotaReserved {
+			_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+		}
 		return err
 	}
 	if !ok {
+		if quotaReserved {
+			_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+		}
 		return safeMessageError{message: "算力点不足"}
 	}
 	if billing.APIKeyID != "" {
@@ -493,6 +517,9 @@ func RefundUserCredits(userID string, modelName string, credits float64, path st
 	}
 	if billing.APIKeyID != "" {
 		_ = repository.AddAPIKeyQuotaUsage(billing.APIKeyID, -credits)
+	}
+	if sharedQuota, _ := modelGroupSharedQuota(billing.Group); sharedQuota > 0 {
+		_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
 	}
 	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID})
 	_, err = repository.SaveCreditLog(model.CreditLog{

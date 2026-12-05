@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -54,6 +55,15 @@ func WithPersistedModelGroupSnapshot(ctx context.Context, user model.AuthUser, b
 		}
 	}
 	billing.Group, billing.GroupRatio = group, ratio
+	if groupCfg, ok := configuredModelGroup(settings.Public.ModelChannel.Pricing.Groups, group); ok && groupCfg.UnlockSpend > 0 && user.ID != "" {
+		spent, err := repository.UserTotalSpent(user.ID)
+		if err != nil {
+			return ctx, err
+		}
+		if spent+0.000001 < groupCfg.UnlockSpend {
+			return ctx, safeMessageError{message: fmt.Sprintf("该分组需累计消费满 %.4g 算力点后解锁", groupCfg.UnlockSpend)}
+		}
+	}
 	snapshot := modelGroupSnapshot{billing: billing, settings: settings}
 	return context.WithValue(ctx, modelGroupContextKey{}, snapshot), nil
 }
@@ -142,6 +152,32 @@ func channelsInGroup(channels []model.ModelChannel, group string) []model.ModelC
 	return result
 }
 
+func configuredModelGroup(groups []model.ModelGroup, group string) (model.ModelGroup, bool) {
+	group = strings.TrimSpace(group)
+	for _, item := range groups {
+		if item.ID == group {
+			return item, true
+		}
+	}
+	return model.ModelGroup{}, false
+}
+
+func modelGroupSharedQuota(group string) (int64, error) {
+	group = strings.TrimSpace(group)
+	if group == "" {
+		return 0, nil
+	}
+	settings, err := repository.GetSettings()
+	if err != nil {
+		return 0, err
+	}
+	settings = normalizeSettings(settings)
+	if item, ok := configuredModelGroup(settings.Public.ModelChannel.Pricing.Groups, group); ok {
+		return item.SharedQuota, nil
+	}
+	return 0, nil
+}
+
 func configuredGroupRatio(groups []model.ModelGroup, group string) (float64, error) {
 	for _, item := range groups {
 		if item.ID == group {
@@ -160,6 +196,9 @@ func validatePricingGroups(groups []model.ModelGroup) error {
 		id := strings.TrimSpace(group.ID)
 		if id == "" || len(id) > 64 || seen[id] || group.Ratio <= 0 || math.IsNaN(group.Ratio) || math.IsInf(group.Ratio, 0) {
 			return safeMessageError{message: "价格分组 ID 须非空且唯一，倍率须为有效正数"}
+		}
+		if group.FixedCredits < 0 || group.UnlockSpend < 0 || group.SharedQuota < 0 {
+			return safeMessageError{message: "分组的固定价、解锁门槛和共享次数不能为负数"}
 		}
 		seen[id] = true
 	}

@@ -206,7 +206,8 @@ export default function AdminModelsPage() {
 
     const submitGroup = async () => {
         const values = await groupForm.validateFields();
-        const next: AdminModelGroup = { id: values.id.trim(), name: (values.name || "").trim() || values.id.trim(), ratio: Math.max(0.0001, Number(values.ratio) || 1), desc: (values.desc || "").trim() };
+        const existing = groupEditing?.index !== null && groupEditing?.index !== undefined ? groups[groupEditing.index] : undefined;
+        const next: AdminModelGroup = { ...existing, id: values.id.trim(), name: (values.name || "").trim() || values.id.trim(), ratio: Math.max(0.0001, Number(values.ratio) || 1), desc: (values.desc || "").trim() };
         const list = groupEditing?.index === null || groupEditing?.index === undefined ? [...groups, next] : groups.map((item, index) => (index === groupEditing.index ? next : item));
         await savePricing({ creditRate: rateDraft, groups: list });
         setGroupEditing(null);

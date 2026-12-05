@@ -145,6 +145,12 @@ type ModelGroup struct {
 	Name  string  `json:"name"`
 	Ratio float64 `json:"ratio"`
 	Desc  string  `json:"desc,omitempty"`
+	// 福利分组：固定单次算力点、累计消费解锁门槛、全平台共享次数与允许模型。
+	FixedCredits float64  `json:"fixedCredits,omitempty"`
+	UnlockSpend  float64  `json:"unlockSpend,omitempty"`
+	SharedQuota  int64    `json:"sharedQuota,omitempty"`
+	SharedUsed   int64    `json:"sharedUsed,omitempty"`
+	Models       []string `json:"models,omitempty"`
 }
 
 // PricingSetting 计费与分组配置。

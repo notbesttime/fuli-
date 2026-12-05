@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -143,8 +144,18 @@ func UserPreferences(ctx context.Context) (model.UserPreferences, error) {
 	if err != nil {
 		return model.UserPreferences{}, err
 	}
-	if _, err := configuredGroupRatio(normalizePricingSetting(settings.Public.ModelChannel.Pricing).Groups, preferredGroup); err != nil {
+	groups := normalizePricingSetting(settings.Public.ModelChannel.Pricing).Groups
+	if _, err := configuredGroupRatio(groups, preferredGroup); err != nil {
 		return model.UserPreferences{}, err
+	}
+	if group, ok := configuredModelGroup(groups, preferredGroup); ok && group.UnlockSpend > 0 {
+		spent, err := repository.UserTotalSpent(user.ID)
+		if err != nil {
+			return model.UserPreferences{}, err
+		}
+		if spent+0.000001 < group.UnlockSpend {
+			return model.UserPreferences{}, safeMessageError{message: fmt.Sprintf("该分组需累计消费满 %.4g 算力点后解锁", group.UnlockSpend)}
+		}
 	}
 	return model.UserPreferences{
 		BillingStrategy: normalizedBillingStrategy(account.BillingStrategy),

@@ -18,6 +18,14 @@ func APIModelsForGroup(group string, allowedModels []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	groupModels := map[string]bool{}
+	if group != "auto" {
+		if cfg, ok := configuredModelGroup(settings.ModelChannel.Pricing.Groups, group); ok {
+			for _, name := range cfg.Models {
+				groupModels[strings.TrimSpace(name)] = true
+			}
+		}
+	}
 	allowedSet := map[string]bool{}
 	for _, name := range allowedModels {
 		allowedSet[strings.TrimSpace(name)] = true
@@ -42,7 +50,7 @@ func APIModelsForGroup(group string, allowedModels []string) ([]string, error) {
 		}
 		for _, name := range channel.Models {
 			name = strings.TrimSpace(name)
-			if name == "" || seen[name] || (len(allowedSet) > 0 && !allowedSet[name]) {
+			if name == "" || seen[name] || (len(groupModels) > 0 && !groupModels[name]) || (len(allowedSet) > 0 && !allowedSet[name]) {
 				continue
 			}
 			seen[name] = true

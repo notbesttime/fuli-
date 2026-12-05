@@ -37,6 +37,12 @@ func PublicSettings() (model.PublicSetting, error) {
 	}
 	mc.AvailableModels = filterModelsBySet(available, priced)
 	mc.Channels = publicChannelInfos(settings.Private.Channels, mc.AvailableModels, mc.AvailableWorkflows, priced)
+	for i := range mc.Pricing.Groups {
+		if mc.Pricing.Groups[i].SharedQuota > 0 {
+			used, _ := repository.GetModelGroupUsage(mc.Pricing.Groups[i].ID)
+			mc.Pricing.Groups[i].SharedUsed = used
+		}
+	}
 	settings.Public.Announcements = publishedAnnouncements(settings.Public.Announcements, time.Now())
 	settings.Public.Legal = publishedLegalSetting(settings.Public.Legal)
 	settings.Public.Auth.EmailVerification = SMTPConfigured()
@@ -673,6 +679,11 @@ func resolveModelUsageCostWithRatio(channel model.PublicModelChannelSetting, mod
 	if rate <= 0 {
 		rate = 1
 	}
+	if groupCfg, ok := configuredModelGroup(channel.Pricing.Groups, userGroup); ok && groupCfg.FixedCredits > 0 && mode == model.BillingModeImage {
+		credits := normalizeCredits(groupCfg.FixedCredits)
+		unit := math.Round(credits*rate*10000) / 10000
+		return ModelUsageCost{Credits: credits, Price: unit, BillingMode: mode, UnitPrice: unit}
+	}
 	// 分组倍率来自同一次调用的快照，避免任务运行期间价格发生漂移。
 	unit := math.Round(cost.Price*10000) / 10000
 	credits := unit / rate
@@ -869,6 +880,9 @@ func selectModelChannel(settings model.Settings, modelName, channelID string, pu
 	if group != "" {
 		if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, group); err != nil {
 			return model.ModelChannel{}, err
+		}
+		if groupCfg, ok := configuredModelGroup(settings.Public.ModelChannel.Pricing.Groups, group); ok && len(groupCfg.Models) > 0 && !slices.Contains(groupCfg.Models, modelName) {
+			return model.ModelChannel{}, safeMessageError{message: "当前分组不包含该模型"}
 		}
 		privateChannels = channelsInGroup(privateChannels, group)
 	}
