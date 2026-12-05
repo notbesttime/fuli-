@@ -13,6 +13,7 @@ import { CanvasNodeType, type CanvasAgentConfig, type CanvasAgentContextUsage, t
 import type { CanvasResourceReference } from "../utils/canvas-resource-references";
 import { CanvasAgentSkillPopover } from "./canvas-agent-skill-popover";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
+import { CanvasModelSelect } from "./canvas-model-select";
 import { CanvasPromptChipInput } from "./canvas-prompt-chip-input";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
 
@@ -212,30 +213,9 @@ export function CanvasAssistantComposer({
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                         {!codexControls && textOptions.length ? (
-                            <Dropdown
-                                trigger={["click"]}
-                                placement="topRight"
-                                menu={{
-                                    selectable: true,
-                                    selectedKeys: [currentTextModel],
-                                    items: [
-                                        ...textOptions.map((model) => ({ key: model, label: model })),
-                                        { type: "divider" as const },
-                                        { key: "__add_model__", label: "＋ 添加模型 / 接入自己的 API" },
-                                    ],
-                                    onClick: ({ key }) => {
-                                        if (key === "__add_model__") {
-                                            openConfigDialog(true);
-                                            return;
-                                        }
-                                        onAgentConfigChange({ textModel: key });
-                                    },
-                                }}
-                            >
-                                <Button type="text" size="small" className="!h-8 !max-w-[120px] !min-w-0 !px-2 text-xs" style={{ color: theme.node.text }} title={`文本模型：${currentTextModel || "未选择"}（可在此导入模型广场模型或接入自己的 API）`}>
-                                    <span className="truncate">{shortModelName(currentTextModel)}</span>
-                                </Button>
-                            </Dropdown>
+                            <div className="w-[132px] shrink-0">
+                                <CanvasModelSelect compact hideTitle value={currentTextModel || ""} options={textOptions} onChange={(model) => onAgentConfigChange({ textModel: model })} onAddModel={() => openConfigDialog(true)} placeholder={shortModelName(currentTextModel) || "模型"} />
+                            </div>
                         ) : null}
                         {!codexControls ? (
                         <Dropdown

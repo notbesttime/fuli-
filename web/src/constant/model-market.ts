@@ -17,6 +17,11 @@ export type MarketGroupPrice = {
     name: string;
     desc: string;
     ratio: number;
+    fixedCredits?: number;
+    unlockSpend?: number;
+    sharedQuota?: number;
+    sharedUsed?: number;
+    models?: string[];
     available: boolean;
     channels: { id: string; name: string; remark: string }[];
     price: number | null;
@@ -165,15 +170,22 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                 prices: groups.map((group) => {
                     const bound = modelChannels.filter((channel) => (channel.groups?.length ? channel.groups : ["default"]).includes(group.id));
                     const available = bound.length > 0;
+                    const fixed = Number(group.fixedCredits) > 0 ? Number(group.fixedCredits) : 0;
+                    const useFixed = fixed > 0 && billingMode === "image";
                     return {
                         id: group.id,
                         name: group.name,
                         desc: group.desc || "",
                         ratio: group.ratio,
+                        fixedCredits: fixed,
+                        unlockSpend: group.unlockSpend,
+                        sharedQuota: group.sharedQuota,
+                        sharedUsed: group.sharedUsed,
+                        models: group.models,
                         available,
                         channels: bound.map((channel) => ({ id: channel.id, name: channel.name, remark: channel.remark || "" })),
-                        price: available ? round4(basePrice * group.ratio) : null,
-                        resolutions: resolutions.map((entry) => ({ ...entry, price: available ? round4(entry.basePrice * group.ratio) : null })),
+                        price: available ? round4(useFixed ? fixed : basePrice * group.ratio) : null,
+                        resolutions: resolutions.map((entry) => ({ ...entry, price: available ? round4(useFixed ? fixed : entry.basePrice * group.ratio) : null })),
                     };
                 }),
             };

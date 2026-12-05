@@ -81,6 +81,23 @@ func SaveSettings(settings model.Settings) (model.Settings, error) {
 	}
 	settings.Private = normalizePrivateSetting(settings.Private)
 	saved = normalizeSettings(saved)
+	for i := range settings.Public.ModelChannel.Pricing.Groups {
+		group := &settings.Public.ModelChannel.Pricing.Groups[i]
+		if previous, ok := configuredModelGroup(saved.Public.ModelChannel.Pricing.Groups, group.ID); ok {
+			if group.FixedCredits == 0 {
+				group.FixedCredits = previous.FixedCredits
+			}
+			if group.UnlockSpend == 0 {
+				group.UnlockSpend = previous.UnlockSpend
+			}
+			if group.SharedQuota == 0 {
+				group.SharedQuota = previous.SharedQuota
+			}
+			if len(group.Models) == 0 {
+				group.Models = previous.Models
+			}
+		}
+	}
 	keepPrivateAPIKeys(&settings, saved)
 	keepPrivateAuthSecrets(&settings, saved)
 	keepPrivateStorageSecrets(&settings, saved)

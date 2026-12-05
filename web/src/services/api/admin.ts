@@ -328,6 +328,11 @@ export type AdminModelGroup = {
     name: string;
     ratio: number;
     desc?: string;
+    fixedCredits?: number;
+    unlockSpend?: number;
+    sharedQuota?: number;
+    sharedUsed?: number;
+    models?: string[];
 };
 
 export type AdminPricingSetting = {

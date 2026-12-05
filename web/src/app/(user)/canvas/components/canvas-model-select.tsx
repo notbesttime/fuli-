@@ -16,15 +16,19 @@ type CanvasModelSelectProps = {
     title?: string;
     placeholder?: string;
     emptyText?: string;
+    compact?: boolean;
+    hideTitle?: boolean;
+    onAddModel?: () => void;
 };
 
 type PricingGroup = { id: string; name: string; ratio?: number; unlockSpend?: number; sharedQuota?: number; sharedUsed?: number; models?: string[] };
 
 // 画布助手内的模型选择：左侧分组、右侧模型、可搜索；选择分组会同步账号调用分组。
-export function CanvasModelSelect({ value, options, onChange, title = "模型", placeholder = "选择模型", emptyText = "暂无可用模型，请先在后台「模型与价格」开放" }: CanvasModelSelectProps) {
+export function CanvasModelSelect({ value, options, onChange, title = "模型", placeholder = "选择模型", emptyText = "暂无可用模型，请先在后台「模型与价格」开放", compact = false, hideTitle = false, onAddModel }: CanvasModelSelectProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const publicSettings = useConfigStore((state) => state.publicSettings);
     const token = useUserStore((state) => state.token);
+    const user = useUserStore((state) => state.user);
     const savePreferences = useUserStore((state) => state.savePreferences);
     const [open, setOpen] = useState(false);
     const [activeGroup, setActiveGroup] = useState("");
@@ -46,7 +50,7 @@ export function CanvasModelSelect({ value, options, onChange, title = "模型", 
         if (!result.length && options.length) result.push({ group: { id: "default", name: "默认分组", ratio: 1 }, models: options });
         return result;
     }, [options, publicSettings]);
-    const current = groups.find((item) => item.models.includes(value))?.group.id || useUserStore.getState().user?.preferredGroup || groups[0]?.group.id || "";
+    const current = groups.find((item) => item.models.includes(value))?.group.id || user?.preferredGroup || groups[0]?.group.id || "";
     const selectedGroup = groups.find((item) => item.group.id === activeGroup) || groups.find((item) => item.group.id === current) || groups[0];
     const filtered = (selectedGroup?.models || []).filter((model) => !search.trim() || model.toLowerCase().includes(search.trim().toLowerCase()));
     if (!options.length) {
@@ -68,16 +72,16 @@ export function CanvasModelSelect({ value, options, onChange, title = "模型", 
     };
     return (
         <div className="space-y-1.5">
-            <div className="text-xs font-medium" style={{ color: theme.node.muted }}>{title}</div>
+            {hideTitle ? null : <div className="text-[11px] font-medium" style={{ color: theme.node.muted }}>{title}</div>}
             <button
                 type="button"
                 onClick={() => { setActiveGroup(current); setSearch(""); setOpen(true); }}
-                className="flex h-8 w-full items-center justify-between gap-2 rounded-md border px-2.5 text-left text-xs"
+                className={compact ? "flex h-8 w-full items-center justify-between gap-2 rounded-full border px-2.5 text-left text-[11px]" : "flex h-8 w-full items-center justify-between gap-2 rounded-md border px-2.5 text-left text-[11px]"}
                 style={{ borderColor: theme.node.border, color: theme.node.text, background: theme.node.panel }}
                 title={value || placeholder}
             >
                 <span className="truncate">{value || placeholder}</span>
-                <span className="text-[10px] opacity-50">{groups.find((item) => item.group.id === current)?.group.name || ""}</span>
+                <span className="max-w-[46%] truncate text-[9px] opacity-50">{groups.find((item) => item.group.id === current)?.group.name || ""}</span>
             </button>
             <Modal open={open} onCancel={() => setOpen(false)} footer={null} width={560} title={null} zIndex={1500} styles={{ body: { padding: 0 } }}>
                 <div className="flex h-[420px] overflow-hidden rounded-xl border border-border/60 bg-popover">
@@ -102,6 +106,7 @@ export function CanvasModelSelect({ value, options, onChange, title = "模型", 
                         </div>
                     </div>
                 </div>
+                {onAddModel ? <div className="border-t border-border/60 px-3 py-2 text-right"><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { setOpen(false); onAddModel(); }}>＋ 添加模型 / 接入自己的 API</button></div> : null}
             </Modal>
         </div>
     );
