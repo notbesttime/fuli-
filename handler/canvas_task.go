@@ -328,6 +328,16 @@ func runCanvasImageTask(task model.CanvasImageTask, user model.AuthUser, body []
 	task.StorageKey = ""
 	task.MimeType = mimeType
 	task.Bytes = bytes
+	// 服务器只保存压缩后的 JPEG；原图仅保留在浏览器本地缓存，避免历史记录被 base64 撑爆。
+	if len(imageURLs) == 1 {
+		if name, archivedBytes, archiveErr := service.ArchiveGeneratedImageJPEG(imageURLs[0]); archiveErr == nil && name != "" {
+			task.ImageURL = service.GeneratedImageURL(name)
+			task.ImageURLs = nil
+			task.StorageKey = ""
+			task.MimeType = "image/jpeg"
+			task.Bytes = archivedBytes
+		}
+	}
 	task.Width = 0
 	task.Height = 0
 	task.Error = ""
