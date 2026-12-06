@@ -437,7 +437,9 @@ export default function MarketPage() {
                             const group = groups.find((item) => item.id === "welfare-image");
                             const remaining = group?.sharedQuota ? Math.max(0, group.sharedQuota - (group.sharedUsed || 0)) : null;
                             return <div className="mb-4"><Alert type="info" showIcon title="📢 福利GPT生图规则" description={<>累计消费满 <b>0.06 算力点</b> 解锁；全平台共享 <b>100 次</b>；本组每次固定扣 <b>0.009 算力点</b>，不按模型原价。{remaining !== null ? <>当前剩余 <b>{remaining}/100</b> 次。</> : null}</>} /></div>;
-                        })() : null}
+                        })() : groupFilter === "welfare-deepseek" ? (
+                            <div className="mb-4"><Alert type="info" showIcon title="📢 福利deepseek[自部署] 规则" description={<>累计消费满 <b>0.1 算力点</b> 解锁；本组按官网价 <b>×0.02</b> 计费，不按模型原价；实测速度约 <b>95 tok/s</b>，高峰期可用率 <b>70–85%</b>；测试分组，请求失败会自动切换到你设置的备选分组。</>} /></div>
+                        ) : null}
                         <Spin spinning={isLoading}>
                             {filteredListings.length === 0 ? (
                                 <Empty description={listings.length ? "没有符合条件的模型" : "暂无模型，请稍后查看"} />
