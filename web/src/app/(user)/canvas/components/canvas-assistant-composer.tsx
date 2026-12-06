@@ -69,7 +69,7 @@ export function CanvasAssistantComposer({
     const reasoningModel = agentConfig.textModel || effectiveConfig.textModel || effectiveConfig.model;
     const reasoningLevel = resolveReasoningLevel(reasoningModel, agentConfig) as ReasoningLevel;
     const reasoningSupport = reasoningSupportForModel(reasoningModel);
-    const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle" || reasoningSupport === "effort";
+    const reasoningAdjustable = reasoningSupport === "graded" || reasoningSupport === "toggle" || reasoningSupport === "effort" || reasoningSupport === "optional";
     const reasoningTitle = reasoningSupport === "fixed" ? "该模型固定开启思考，无法调节" : reasoningSupport === "none" ? "该模型不支持思考强度" : `思考强度：${reasoningLevelLabel(reasoningLevel)}`;
     const codexMode = agentConfig.mode === "codex";
     const [contextOpen, setContextOpen] = useState(false);

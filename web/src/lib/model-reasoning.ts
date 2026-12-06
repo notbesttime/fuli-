@@ -9,15 +9,19 @@ export const reasoningLevelOptions: Array<{ value: ReasoningLevel; label: string
 ];
 
 // graded=可分档（enable_thinking + thinking_budget），toggle=仅开关（thinking.type），fixed=模型固定开启，none=不支持。
-export function reasoningSupportForModel(model: string): "graded" | "toggle" | "effort" | "fixed" | "none" {
+// optional=可调但默认关闭：按 OpenAI 兼容的 reasoning_effort 透传，用户选了档位才注入参数。
+export function reasoningSupportForModel(model: string): "graded" | "toggle" | "effort" | "optional" | "fixed" | "none" {
     const value = (model || "").trim().toLowerCase();
     if (!value) return "none";
     if (/deepseek-r1|qwen3-vl.*thinking|qwen3-omni.*thinking/.test(value)) return "fixed";
     if (/qwen3\.5|qwen3-|qwen3\//.test(value)) return "graded";
     if (/deepseek-v3\.2|glm-4\.5|zai-org\/glm/.test(value)) return "toggle";
-    // OpenAI 风格推理模型（gpt-5 / gpt-6 / o 系列）：用 reasoning_effort 控制思考强度。
+    // DeepSeek V4 系列上游认 thinking.type 开关（v4-pro / v4.1-flash 已实测有效）。
+    if (/deepseek-v4/.test(value)) return "toggle";
+    // OpenAI 风格推理模型（gpt-5 / gpt-6 / o 系列）默认开启中等思考。
     if (/gpt-[56]|(?:^|[\/\-])o[1-9](?:[\/\-]|$)/.test(value)) return "effort";
-    return "none";
+    // 其余导入的文本模型（Claude / Grok 等）：允许手动选档，默认不注入，避免无谓加钱。
+    return "optional";
 }
 
 // 思考强度默认值：effort 类模型默认开启中等思考，用户可手动关闭。
@@ -34,9 +38,9 @@ export function applyReasoningParams(body: Record<string, unknown>, model: strin
     const support = reasoningSupportForModel(model);
     if (support === "none" || support === "fixed" || level === undefined) return false;
     const value = (model || "").trim().toLowerCase();
-    if (support === "effort") {
+    if (support === "effort" || support === "optional") {
         if (level !== "off") body.reasoning_effort = level;
-        return true;
+        return support === "effort" || level !== "off";
     }
     if (support === "graded") {
         body.enable_thinking = level !== "off";
