@@ -155,6 +155,7 @@ export default function ImagePage() {
     const [uploadingCount, setUploadingCount] = useState(0);
     const [results, setResults] = useState<GenerationResult[]>([]);
     const [logs, setLogs] = useState<GenerationLog[]>([]);
+    const [historyRefreshing, setHistoryRefreshing] = useState(false);
     const [syncingImageIds, setSyncingImageIds] = useState<string[]>([]);
     const [categories, setCategories] = useState<GenerationCategory[]>([]);
     const [resultViewMode, setResultViewModeState] = useState<ResultViewMode>("all");
@@ -888,17 +889,34 @@ export default function ImagePage() {
         try {
             accountHistorySyncEnabledRef.current = true;
             const localLogs = await readStoredLogs();
+            // 先渲染本地缓存，远端历史较大时也不至于白屏等待。
+            if (localLogs.length) setLogs(localLogs);
             const storedCategories = await readStoredCategories();
             const remoteLogs = await fetchImageGenerationLogs<GenerationLog>(token);
             const mergedLogs = await mergeGenerationLogs(remoteLogs, localLogs);
             const categorized = withWorkflowLogCategories(mergedLogs, storedCategories);
-            await replaceStoredImageHistory(categorized.logs, categorized.categories);
             setCategories(categorized.categories);
             setLogs(categorized.logs);
+            // 落盘失败（容量/配额）不应挡住展示。
+            await replaceStoredImageHistory(categorized.logs, categorized.categories).catch(() => undefined);
             return categorized.logs;
         } catch {
             // Keep local history available when account sync fails.
             return undefined;
+        }
+    };
+    const refreshImageHistory = async () => {
+        setHistoryRefreshing(true);
+        try {
+            if (!token) await refreshCategories();
+            const items = token ? await loadAccountImageHistory() : await refreshLogs();
+            if (!items) {
+                message.error("刷新历史失败，请稍后重试");
+                return;
+            }
+            await syncBackendImageTasks(items);
+        } finally {
+            setHistoryRefreshing(false);
         }
     };
 
@@ -1289,6 +1307,8 @@ export default function ImagePage() {
                             onSyncResult={syncResultImage}
                             onSyncLog={syncLogImage}
                             onRetry={retryResult}
+                            refreshing={historyRefreshing}
+                            onRefreshResults={() => void refreshImageHistory()}
                         />
                     </>
                 ) : (
@@ -1326,6 +1346,8 @@ export default function ImagePage() {
                             onSyncResult={syncResultImage}
                             onSyncLog={syncLogImage}
                             onRetry={retryResult}
+                            refreshing={historyRefreshing}
+                            onRefreshResults={() => void refreshImageHistory()}
                         />
                         <WorkbenchPanel
                             layout="bottom"
@@ -1762,6 +1784,8 @@ function ResultsPanel({
     onSyncResult,
     onSyncLog,
     onRetry,
+    refreshing = false,
+    onRefreshResults,
 }: {
     className?: string;
     results: GenerationResult[];
@@ -1795,6 +1819,8 @@ function ResultsPanel({
     onSyncResult: (resultId: string, image: GeneratedImage, index: number) => void;
     onSyncLog: (log: GenerationLog, image: GeneratedImage, index: number) => void;
     onRetry: (result: GenerationResult) => void;
+    refreshing?: boolean;
+    onRefreshResults?: () => void;
 }) {
     const { message } = App.useApp();
     const [creatingCategory, setCreatingCategory] = useState(false);
@@ -1847,6 +1873,9 @@ function ResultsPanel({
                             返回分类
                         </Button>
                     ) : null}
+                    <Button size="small" icon={<RotateCcw className={"size-3.5" + (refreshing ? " animate-spin" : "")} />} disabled={refreshing} onClick={() => onRefreshResults?.()} title="重新拉取历史结果">
+                        刷新
+                    </Button>
                     <div className="flex shrink-0 rounded-lg border border-stone-200 bg-stone-50 p-1 dark:border-stone-800 dark:bg-stone-900">
                         <Button
                             size="small"
@@ -2892,6 +2921,8 @@ async function normalizeLog(log: Partial<GenerationLog>): Promise<GenerationLog>
 function serializeLog(log: GenerationLog): GenerationLog {
     return {
         ...log,
+        // task.url 与 task.image_url 常常是同一份 base64，落库/落盘只保留一份，历史体积直接减半。
+        task: log.task && log.task.image_url && log.task.image_url === log.task.url ? { ...log.task, image_url: "" } : log.task,
         references: log.references.map((item) => ({ ...item, dataUrl: persistableImageUrl(item.dataUrl, item.storageKey) })),
         images: log.images.map((image) => ({ ...image, dataUrl: persistableImageUrl(image.dataUrl, image.storageKey) })),
         thumbnails: log.images.map((image) => persistableImageUrl(image.dataUrl, image.storageKey)),
