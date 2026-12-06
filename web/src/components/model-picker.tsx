@@ -17,6 +17,8 @@ type ModelPickerProps = {
     channelId?: string;
     capability?: ModelCapability;
     onChange: (model: string, channelId?: string) => void;
+    group?: string;
+    onGroupChange?: (group: string) => void;
     workflowRef?: WorkflowRef;
     onWorkflowChange?: (ref?: WorkflowRef) => void;
     className?: string;
@@ -30,7 +32,7 @@ type PickerOption = (PickerBase & { model: string }) | (PickerBase & { model: ""
 type PricingGroup = { id: string; name: string; ratio?: number; unlockSpend?: number; sharedQuota?: number; sharedUsed?: number; models?: string[] };
 type GroupOptions = { group: PricingGroup; models: PickerOption[] };
 
-export function ModelPicker({ config, value, channelId, capability, onChange, workflowRef, onWorkflowChange, className, fullWidth = false, placeholder = "选择模型", onMissingConfig }: ModelPickerProps) {
+export function ModelPicker({ config, value, channelId, capability, onChange, group, onGroupChange, workflowRef, onWorkflowChange, className, fullWidth = false, placeholder = "选择模型", onMissingConfig }: ModelPickerProps) {
     const pickerId = useId();
     const [open, setOpen] = useState(false);
     const [activeGroup, setActiveGroup] = useState("");
@@ -63,7 +65,7 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
                 if (!groups.has(id)) groups.set(id, { id, name: id === "default" ? "默认分组" : id, ratio: 1 });
             }
         }
-        return Array.from(groups.values()).map((group) => ({
+        const options = Array.from(groups.values()).map((group) => ({
             group,
             models: channelOptions.filter((option) => {
                 const optionGroups = option.groups?.length ? option.groups : ["default"];
@@ -72,6 +74,9 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
                 return true;
             }),
         })).filter((item) => item.models.length > 0);
+        // 默认分组是兜底路由，不在选择器里展示；只有完全没有具体分组时才回退到它。
+        const visible = options.filter((item) => item.group.id !== "default");
+        return visible.length ? visible : options;
     }, [channelOptions, publicSettings]);
     const modelLabel = useAutoDLWorkflowNames(channelOptions);
     const currentOption = useMemo<PickerOption | undefined>(() => {
@@ -80,7 +85,8 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
         return channelOptions.find((item) => item.model === value && item.channelId === channelId) || channelOptions.find((item) => item.model === value);
     }, [channelId, channelOptions, value, workflowEnabled, workflowRef]);
     const current = workflowRef && workflowEnabled ? (currentOption && "label" in currentOption ? currentOption.label : "") : value || "";
-    const currentGroup = groupOptions.find((item) => item.group.id === preferredGroup && item.models.some((option) => option.key === currentOption?.key)) || groupOptions.find((item) => item.models.some((option) => option.key === currentOption?.key));
+    const activeGroupID = group || preferredGroup;
+    const currentGroup = groupOptions.find((item) => item.group.id === activeGroupID && item.models.some((option) => option.key === currentOption?.key)) || groupOptions.find((item) => item.models.some((option) => option.key === currentOption?.key));
     const selectedGroup = groupOptions.find((item) => item.group.id === activeGroup) || groupOptions[0];
     const filteredModels = (selectedGroup?.models || []).filter((option) => {
         const keyword = search.trim().toLowerCase();
@@ -123,6 +129,7 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
                 return;
             }
         }
+        if (groupID && groupID !== "default") onGroupChange?.(groupID);
         if ("workflowRef" in option) onWorkflowChange?.(option.workflowRef);
         else { onChange(option.model, option.channelId); if (workflowRef) onWorkflowChange?.(undefined); }
         setOpen(false);

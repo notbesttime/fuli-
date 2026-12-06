@@ -6400,7 +6400,7 @@ function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | undefine
     const activeChannelId = mode === "image" ? imageChannelId : mode === "video" ? videoChannelId : mode === "text" ? textChannelId : mode === "audio" ? audioChannelId || config.activeChannelId : config.activeChannelId;
     return {
         ...config,
-        billingGroup: node?.metadata?.billingGroup || useUserStore.getState().user?.preferredGroup || "default",
+        billingGroup: (node?.metadata?.billingGroup && node.metadata.billingGroup !== "default" ? node.metadata.billingGroup : useUserStore.getState().user?.preferredGroup) || "default",
         model: mode === "text" ? resolveModelForCapability(config, node?.metadata?.model, "text") : node?.metadata?.model || defaultModel || (mode === "audio" ? defaultConfig.audioModel : config.model || defaultConfig.model),
         activeChannelId,
         imageChannelId,

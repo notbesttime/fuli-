@@ -163,7 +163,7 @@ export default function MarketPage() {
     }, [models, groupFilter]);
     const filteredListings = useMemo(() => filterMarketListings(flatListings, { ...filters, groupId: "all" }), [flatListings, filters]);
     const visibleGroupIds = useMemo(() => new Set(listings.filter((entry) => entry.group.available).map((entry) => entry.group.id)), [listings]);
-    const visibleGroups = [...groups].filter((group) => visibleGroupIds.has(group.id)).sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
+    const visibleGroups = [...groups].filter((group) => group.id !== "default" && visibleGroupIds.has(group.id)).sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
     const vendors = [...new Set(listings.map(({ model }) => marketPlatform(model)))].sort((a, b) => a.localeCompare(b));
     const endpoints = [...new Set(models.map((model) => model.kind))];
     const billingModes: MarketBillingMode[] = ["image", "second", "request", "token"];
@@ -202,7 +202,7 @@ export default function MarketPage() {
                     stack
                     options={[
                         { value: "all", label: "所有分组" },
-                        ...groups.map((group) => ({ value: group.id, label: group.name, suffix: "×" + formatRatio(group.ratio), disabled: !marketFacetEnabled(listings, filters, "groupId", group.id) })),
+                        ...visibleGroups.map((group) => ({ value: group.id, label: group.name, suffix: "×" + formatRatio(group.ratio), disabled: !marketFacetEnabled(listings, filters, "groupId", group.id) })),
                     ]}
                 />
             </FilterSection>

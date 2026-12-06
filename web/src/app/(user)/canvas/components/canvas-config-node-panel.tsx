@@ -34,13 +34,16 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, videoFram
     const modelCosts = useConfigStore((state) => state.publicSettings?.modelChannel.modelCosts);
     const pricingGroups = useConfigStore((state) => state.publicSettings?.modelChannel.pricing?.groups);
     const userGroup = useUserStore((state) => state.user?.preferredGroup);
-    const billingGroup = node.metadata?.billingGroup || userGroup || "default";
+    const billingGroups = (pricingGroups || []).filter((group) => group.id !== "default");
+    const billingGroup = (node.metadata?.billingGroup && node.metadata.billingGroup !== "default" ? node.metadata.billingGroup : userGroup) || "default";
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const mode = node.metadata?.generationMode || "image";
     const config = buildNodeConfig(globalConfig, node, mode);
     const count = Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1)));
-    const price = requestUnitPrice({ channelMode: config.channelMode, modelCosts, model: config.model, resolution: mode === "video" ? config.vquality : undefined, count: mode === "image" ? count : 1, seconds: mode === "video" ? config.videoSeconds : undefined, ratio: groupRatio(pricingGroups, billingGroup) });
+    const billingGroupConfig = billingGroups.find((group) => group.id === billingGroup);
+    const fixedPrice = mode === "image" && Number(billingGroupConfig?.fixedCredits) > 0 ? Number(billingGroupConfig?.fixedCredits) : 0;
+    const price = fixedPrice > 0 ? Math.round(fixedPrice * count * 10000) / 10000 : requestUnitPrice({ channelMode: config.channelMode, modelCosts, model: config.model, resolution: mode === "video" ? config.vquality : undefined, count: mode === "image" ? count : 1, seconds: mode === "video" ? config.videoSeconds : undefined, ratio: groupRatio(pricingGroups, billingGroup) });
     const chipStyle = { background: theme.node.fill, borderColor: theme.node.stroke, color: theme.node.text };
     const hasAnyInput = Boolean(inputSummary.textCount || inputSummary.imageCount || inputSummary.videoCount || inputSummary.audioCount);
     const hasComposerContent = Boolean((node.metadata?.composerContent ?? node.metadata?.prompt ?? "").trim());
@@ -110,7 +113,7 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, videoFram
             </div>
 
             <div className={`mb-2 grid min-w-0 cursor-default items-center gap-2 ${mode === "image" || mode === "video" ? "grid-cols-[minmax(0,1fr)_148px_92px]" : mode === "audio" ? "grid-cols-[minmax(0,1fr)_148px]" : "grid-cols-1"}`} onMouseDown={(event) => event.stopPropagation()}>
-                <ModelPicker className="canvas-compact-control h-10" config={config} value={config.model} channelId={modelChannelId(config, mode)} workflowRef={node.metadata?.workflowRef} onWorkflowChange={mode === "text" ? undefined : (workflowRef) => onConfigChange(node.id, { workflowRef })} onChange={(model, channelId) => onConfigChange(node.id, { model, channelId })} capability={mode} onMissingConfig={() => openConfigDialog(true)} fullWidth />
+                <ModelPicker className="canvas-compact-control h-10" config={config} value={config.model} channelId={modelChannelId(config, mode)} workflowRef={node.metadata?.workflowRef} onWorkflowChange={mode === "text" ? undefined : (workflowRef) => onConfigChange(node.id, { workflowRef })} onChange={(model, channelId) => onConfigChange(node.id, { model, channelId })} group={billingGroup} onGroupChange={(billingGroup) => onConfigChange(node.id, { billingGroup })} capability={mode} onMissingConfig={() => openConfigDialog(true)} fullWidth />
                 {mode === "video" ? (
                     <CanvasVideoSettingsPopover config={config} placement="topRight" buttonClassName="canvas-compact-control !h-10 !w-full !justify-start !rounded-lg !px-2" frameOptions={videoFrameOptions} resourceOptions={videoResourceOptions} metadata={node.metadata} firstFrameNodeId={node.metadata?.firstFrameNodeId} lastFrameNodeId={node.metadata?.lastFrameNodeId} onFrameChange={(patch) => onConfigChange(node.id, patch)} onMetadataChange={(patch) => onConfigChange(node.id, patch)} onConfigChange={(key, value) => onConfigChange(node.id, videoConfigPatch(key, value))} />
                 ) : mode === "image" ? (
@@ -123,14 +126,15 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, videoFram
                 ) : null}
             </div>
 
-            {mode === "image" && globalConfig.channelMode === "remote" && pricingGroups?.length ? (
+            {mode === "image" && globalConfig.channelMode === "remote" && billingGroups.length ? (
                 <div className="mb-2 flex cursor-default items-center gap-2" onMouseDown={(event) => event.stopPropagation()}>
                     <span className="shrink-0 text-xs opacity-70">调用分组</span>
                     <Select
                         size="small"
                         className="min-w-0 flex-1"
-                        value={billingGroup}
-                        options={pricingGroups.map((group) => ({ value: group.id, label: `${group.name}（×${group.ratio}）` }))}
+                        value={billingGroups.some((group) => group.id === billingGroup) ? billingGroup : undefined}
+                        placeholder="跟随模型分组"
+                        options={billingGroups.map((group) => ({ value: group.id, label: `${group.name}（×${group.ratio}）` }))}
                         onChange={(group) => onConfigChange(node.id, { billingGroup: group })}
                         aria-label="配置节点生图调用分组"
                     />

@@ -51,10 +51,11 @@ export function CanvasNodePromptPanel({ node, isRunning, onPromptChange, onConfi
     const modelCosts = useConfigStore((state) => state.publicSettings?.modelChannel.modelCosts);
     const pricingGroups = useConfigStore((state) => state.publicSettings?.modelChannel.pricing?.groups);
     const userGroup = useUserStore((state) => state.user?.preferredGroup);
+    const billingGroups = (pricingGroups || []).filter((group) => group.id !== "default");
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const mode = defaultMode(node.type);
-    const config = { ...buildNodeConfig(globalConfig, node, mode), billingGroup: node.metadata?.billingGroup || userGroup || "default" };
+    const config = { ...buildNodeConfig(globalConfig, node, mode), billingGroup: (node.metadata?.billingGroup && node.metadata.billingGroup !== "default" ? node.metadata.billingGroup : userGroup) || "default" };
     const { data: autodlWorkflow } = useAutoDLWorkflow(config, mode === "video" ? config.model : "");
     const isPanorama = isPanoramaNodeType(node.type);
     const textOverwrite = node.type === CanvasNodeType.Text && globalConfig.nodeRegenerateBehavior === "overwrite" && Boolean(node.metadata?.clientTaskId);
@@ -73,7 +74,9 @@ export function CanvasNodePromptPanel({ node, isRunning, onPromptChange, onConfi
     const billingModel = workflowRef
         ? `workflow:${workflowRef.scope}:${workflowRef.channelId}:${workflowRef.kind}:${workflowRef.workflowId}`
         : config.model;
-    const price = requestUnitPrice({ channelMode: config.channelMode, modelCosts, model: billingModel, resolution: mode === "video" ? config.vquality : undefined, count: mode === "image" ? config.count : 1, seconds: mode === "video" ? config.videoSeconds : undefined, ratio: groupRatio(pricingGroups, config.billingGroup) });
+    const billingGroupConfig = billingGroups.find((group) => group.id === config.billingGroup);
+    const fixedPrice = mode === "image" && Number(billingGroupConfig?.fixedCredits) > 0 ? Number(billingGroupConfig?.fixedCredits) : 0;
+    const price = fixedPrice > 0 ? Math.round(fixedPrice * Math.max(1, Number(config.count) || 1) * 10000) / 10000 : requestUnitPrice({ channelMode: config.channelMode, modelCosts, model: billingModel, resolution: mode === "video" ? config.vquality : undefined, count: mode === "image" ? config.count : 1, seconds: mode === "video" ? config.videoSeconds : undefined, ratio: groupRatio(pricingGroups, config.billingGroup) });
 
     useEffect(() => {
         setPrompt(sourcePrompt);
@@ -120,7 +123,7 @@ export function CanvasNodePromptPanel({ node, isRunning, onPromptChange, onConfi
                     <CanvasPromptLibrary onSelect={updatePrompt} />
                     {mode === "image" ? (
                         <>
-                            <ModelPicker className="!w-[180px] !min-w-0 !shrink-0" config={config} value={config.model} channelId={config.imageChannelId} workflowRef={node.metadata?.workflowRef} onWorkflowChange={(workflowRef) => onConfigChange(node.id, { workflowRef })} onChange={(model, channelId) => onConfigChange(node.id, { model, channelId })} capability="image" onMissingConfig={() => openConfigDialog(true)} />
+                            <ModelPicker className="!w-[180px] !min-w-0 !shrink-0" config={config} value={config.model} channelId={config.imageChannelId} workflowRef={node.metadata?.workflowRef} onWorkflowChange={(workflowRef) => onConfigChange(node.id, { workflowRef })} onChange={(model, channelId) => onConfigChange(node.id, { model, channelId })} group={config.billingGroup} onGroupChange={(billingGroup) => onConfigChange(node.id, { billingGroup })} capability="image" onMissingConfig={() => openConfigDialog(true)} />
                             <CanvasImageSettingsPopover
                                 config={node.metadata?.workflowRef ? { ...config, model: "" } : config}
                                 placement="topLeft"
@@ -169,14 +172,15 @@ export function CanvasNodePromptPanel({ node, isRunning, onPromptChange, onConfi
                 </Button>
                 </div>
             </div>
-            {mode === "image" && config.channelMode === "remote" && pricingGroups?.length ? (
+            {mode === "image" && config.channelMode === "remote" && billingGroups.length ? (
                 <div className="mt-2 flex items-center gap-2 text-xs" onMouseDown={(event) => event.stopPropagation()}>
                     <span className="shrink-0 opacity-70">调用分组</span>
                     <Select
                         size="small"
                         className="min-w-0 flex-1"
-                        value={config.billingGroup}
-                        options={pricingGroups.map((group) => ({ value: group.id, label: `${group.name}（×${group.ratio}）` }))}
+                        value={billingGroups.some((group) => group.id === config.billingGroup) ? config.billingGroup : undefined}
+                        placeholder="跟随模型分组"
+                        options={billingGroups.map((group) => ({ value: group.id, label: `${group.name}（×${group.ratio}）` }))}
                         onChange={(billingGroup) => onConfigChange(node.id, { billingGroup })}
                         aria-label="生图调用分组"
                     />

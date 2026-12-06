@@ -47,6 +47,9 @@ export function CanvasModelSelect({ value, options, onChange, title = "模型", 
                 return bound.some((channel) => (channel.groups?.length ? channel.groups : ["default"]).includes(group.id));
             }),
         })).filter((item) => item.models.length > 0);
+        // 默认分组是兜底路由，不在选择器里展示；只有完全没有具体分组时才回退到它。
+        const visible = result.filter((item) => item.group.id !== "default");
+        if (visible.length) return visible;
         if (!result.length && options.length) result.push({ group: { id: "default", name: "默认分组", ratio: 1 }, models: options });
         return result;
     }, [options, publicSettings]);
