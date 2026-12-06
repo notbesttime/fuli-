@@ -89,7 +89,7 @@ func SaveCurrentUserImageGenerationLogs(ctx context.Context, raws []json.RawMess
 	cleanupGenerationLogs()
 	logs := make([]model.ImageGenerationLog, 0, len(raws))
 	for _, raw := range raws {
-		log := imageGenerationLogFromPayload(raw)
+		log := imageGenerationLogFromPayload(slimImageGenerationPayload(raw))
 		if log.ID != "" {
 			logs = append(logs, log)
 		}
@@ -157,6 +157,39 @@ func videoGenerationLogFromPayload(raw json.RawMessage) model.VideoGenerationLog
 		UpdatedAt:   current,
 		DeletedAt:   "",
 	}
+}
+
+// slimImageGenerationPayload 去掉 task.image_url 与 task.url 完全相同的副本。
+// 生成结果常常同时写进这两个字段，历史记录体积会直接翻倍（单条可达 48MB）。
+func slimImageGenerationPayload(raw json.RawMessage) json.RawMessage {
+	var record map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return raw
+	}
+	taskRaw, ok := record["task"]
+	if !ok {
+		return raw
+	}
+	var task map[string]json.RawMessage
+	if err := json.Unmarshal(taskRaw, &task); err != nil {
+		return raw
+	}
+	urlRaw, hasURL := task["url"]
+	imageURLRaw, hasImageURL := task["image_url"]
+	if !hasURL || !hasImageURL || len(imageURLRaw) < 1024 || string(urlRaw) != string(imageURLRaw) {
+		return raw
+	}
+	task["image_url"] = json.RawMessage(`""`)
+	nextTask, err := json.Marshal(task)
+	if err != nil {
+		return raw
+	}
+	record["task"] = nextTask
+	next, err := json.Marshal(record)
+	if err != nil {
+		return raw
+	}
+	return next
 }
 
 func imageGenerationLogFromPayload(raw json.RawMessage) model.ImageGenerationLog {
