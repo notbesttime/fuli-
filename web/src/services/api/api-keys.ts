@@ -5,6 +5,7 @@ export type ApiKeySummary = {
     name: string;
     prefix: string;
     group: string;
+    groups?: string[];
     provider?: string;
     smartRoute?: boolean;
     active: boolean;
@@ -24,6 +25,7 @@ export type CreatedApiKey = {
     name: string;
     secret: string;
     group: string;
+    groups?: string[];
     provider?: string;
     smartRoute?: boolean;
     expiresAt?: string;
@@ -37,6 +39,7 @@ export type CreatedApiKey = {
 export type CreateApiKeyInput = {
     name: string;
     group: string;
+    groups?: string[];
     provider?: string;
     smartRoute?: boolean;
     expiresAt?: string;

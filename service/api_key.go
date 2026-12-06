@@ -34,6 +34,7 @@ func ListAPIKeys(userID string) ([]model.APIKeySummary, error) {
 type CreateAPIKeyInput struct {
 	Name          string   `json:"name"`
 	Group         string   `json:"group"`
+	Groups        []string `json:"groups"`
 	Provider      string   `json:"provider"`
 	SmartRoute    bool     `json:"smartRoute"`
 	ExpiresAt     string   `json:"expiresAt"`
@@ -67,6 +68,10 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 		return model.APIKeyCreated{}, safeMessageError{message: "不支持的密钥类型"}
 	}
 	group := strings.TrimSpace(input.Group)
+	// 兼容前端只传 groups 的情况：第一项为主动力分组。
+	if group == "" && len(input.Groups) > 0 {
+		group = strings.TrimSpace(input.Groups[0])
+	}
 	if input.SmartRoute {
 		group = "auto"
 	}
@@ -78,11 +83,29 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 		return model.APIKeyCreated{}, err
 	}
 	settings = normalizeSettings(settings)
+	// 有序兜底分组：最多 5 个（含主力），逐项校验分组有效。
+	fallbackGroups := make([]string, 0, 5)
 	if !input.SmartRoute {
 		if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, group); err != nil {
 			return model.APIKeyCreated{}, err
 		}
+		seen := map[string]bool{group: true}
+		for _, raw := range input.Groups {
+			id := strings.TrimSpace(raw)
+			if id == "" || id == group || seen[id] {
+				continue
+			}
+			if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, id); err != nil {
+				return model.APIKeyCreated{}, err
+			}
+			seen[id] = true
+			fallbackGroups = append(fallbackGroups, id)
+			if len(fallbackGroups) >= 4 {
+				break
+			}
+		}
 	}
+	fallbackJSON, _ := json.Marshal(fallbackGroups)
 	expiresAt := ""
 	if raw := strings.TrimSpace(input.ExpiresAt); raw != "" {
 		parsed, parseErr := time.Parse(time.RFC3339, raw)
@@ -120,14 +143,15 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 		createdAt := now()
 		key := model.APIKey{
 			ID: newID("apikey"), UserID: userID, Name: keyName, KeyHash: hashAPIKeySecret(secret), Prefix: secret[:12],
-			Group: group, Provider: provider, SmartRoute: input.SmartRoute, Active: true, ExpiresAt: expiresAt,
+			Group: group, FallbackGroups: string(fallbackJSON), Provider: provider, SmartRoute: input.SmartRoute, Active: true, ExpiresAt: expiresAt,
 			QuotaLimit: input.QuotaLimit, AllowedModels: string(modelsJSON), AllowedIPs: string(ipsJSON), CreatedAt: createdAt,
 		}
 		if err := repository.CreateAPIKey(key); err != nil {
 			return model.APIKeyCreated{}, err
 		}
 		items = append(items, model.APIKeyCreated{
-			ID: key.ID, Name: key.Name, Secret: secret, Group: key.Group, Provider: key.Provider,
+			ID: key.ID, Name: key.Name, Secret: secret, Group: key.Group,
+			Groups: model.APIKeyGroupList(key.Group, key.FallbackGroups), Provider: key.Provider,
 			SmartRoute: key.SmartRoute, ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit,
 			AllowedModels: allowedModels, AllowedIPs: allowedIPs, CreatedAt: key.CreatedAt,
 		})
@@ -223,6 +247,7 @@ func AuthenticateAPIKey(secret string) (model.AuthUser, error) {
 	}
 	authUser := model.PublicUser(user)
 	authUser.PreferredGroup = key.Group
+	authUser.Groups = model.APIKeyGroupList(key.Group, key.FallbackGroups)
 	authUser.APIKey = &key
 	return authUser, nil
 }

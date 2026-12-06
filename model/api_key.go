@@ -12,6 +12,7 @@ type APIKey struct {
 	KeyHash       string  `json:"-" gorm:"size:64;uniqueIndex"`
 	Prefix        string  `json:"-" gorm:"size:32"`
 	Group         string  `json:"-" gorm:"column:calling_group;size:64"`
+	FallbackGroups string  `json:"-" gorm:"column:calling_group_fallbacks;type:text"` // 有序兜底分组 JSON 数组
 	Provider      string  `json:"-" gorm:"size:32"`
 	SmartRoute    bool    `json:"-" gorm:"not null;default:false"`
 	Active        bool    `json:"-" gorm:"not null;default:true"`
@@ -50,6 +51,7 @@ type APIKeySummary struct {
 	Name          string   `json:"name"`
 	Prefix        string   `json:"prefix"`
 	Group         string   `json:"group"`
+	Groups        []string `json:"groups,omitempty"`
 	Provider      string   `json:"provider"`
 	SmartRoute    bool     `json:"smartRoute"`
 	Active        bool     `json:"active"`
@@ -67,6 +69,7 @@ type APIKeyCreated struct {
 	Name          string          `json:"name"`
 	Secret        string          `json:"secret"`
 	Group         string          `json:"group"`
+	Groups        []string        `json:"groups,omitempty"`
 	Provider      string          `json:"provider"`
 	SmartRoute    bool            `json:"smartRoute"`
 	ExpiresAt     string          `json:"expiresAt,omitempty"`
@@ -80,11 +83,34 @@ type APIKeyCreated struct {
 func (key APIKey) Summary() APIKeySummary {
 	return APIKeySummary{
 		ID: key.ID, Name: key.Name, Prefix: key.Prefix, Group: key.Group,
-		Provider: key.Provider, SmartRoute: key.SmartRoute, Active: key.Active,
+		Groups: APIKeyGroupList(key.Group, key.FallbackGroups), Provider: key.Provider, SmartRoute: key.SmartRoute, Active: key.Active,
 		ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit, QuotaUsed: key.QuotaUsed,
 		AllowedModels: apiKeyJSONList(key.AllowedModels), AllowedIPs: apiKeyJSONList(key.AllowedIPs),
 		CreatedAt: key.CreatedAt, LastUsedAt: key.LastUsedAt,
 	}
+}
+
+// apiKeyGroupList 返回有序调用组列表：主分组在前，兜底分组在后；旧数据没有兜底字段时只返回主分组。
+func APIKeyGroupList(group, fallbackRaw string) []string {
+	result := make([]string, 0, 5)
+	if group = strings.TrimSpace(group); group != "" {
+		result = append(result, group)
+	}
+	for _, item := range apiKeyJSONList(fallbackRaw) {
+		if item != "" && item != group && !containsKeyGroup(result, item) && len(result) < 5 {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func containsKeyGroup(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 func apiKeyJSONList(raw string) []string {

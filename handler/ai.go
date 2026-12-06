@@ -24,16 +24,22 @@ import (
 const userModelChannelHeader = "X-User-Model-Channel-ID"
 
 func selectAIRequestChannel(r *http.Request, user model.AuthUser, modelName string, channelID string, userChannelID string, publicOnly bool, requestedGroup ...string) (model.ModelChannel, string, error) {
+	channel, resolvedUserChannelID, _, err := selectAIRequestChannelWithGroup(r, user, modelName, channelID, userChannelID, publicOnly, requestedGroup...)
+	return channel, resolvedUserChannelID, err
+}
+
+// selectAIRequestChannelWithGroup 选渠道并返回实际命中的调用组，供分组兜底与计费使用。
+func selectAIRequestChannelWithGroup(r *http.Request, user model.AuthUser, modelName string, channelID string, userChannelID string, publicOnly bool, requestedGroup ...string) (model.ModelChannel, string, string, error) {
 	userChannelID = strings.TrimSpace(userChannelID)
 	if userChannelID != "" {
 		channel, err := service.SelectUserLocalModelChannelForModel(user.ID, modelName, userChannelID)
-		return channel, userChannelID, err
+		return channel, userChannelID, "", err
 	}
 	if !service.UserCanUseRemoteModelChannel(user) {
-		return model.ModelChannel{}, "", fmt.Errorf("当前账号未开放云端渠道")
+		return model.ModelChannel{}, "", "", fmt.Errorf("当前账号未开放云端渠道")
 	}
 	if !service.APIKeyAllowsModel(user, modelName) {
-		return model.ModelChannel{}, "", fmt.Errorf("API 密钥不允许使用该模型")
+		return model.ModelChannel{}, "", "", fmt.Errorf("API 密钥不允许使用该模型")
 	}
 	groups := requestedGroup
 	if user.APIKey != nil && user.APIKey.SmartRoute && len(groups) == 0 {
@@ -46,11 +52,11 @@ func selectAIRequestChannel(r *http.Request, user model.AuthUser, modelName stri
 	}
 	ctx, err := service.WithModelGroupSnapshot(r.Context(), user, groups...)
 	if err != nil {
-		return model.ModelChannel{}, "", err
+		return model.ModelChannel{}, "", "", err
 	}
 	*r = *r.WithContext(ctx)
 	channel, err := service.SelectModelChannelInContext(ctx, modelName, service.ResolvePublicChannelID(channelID), publicOnly)
-	return channel, "", err
+	return channel, "", service.RequestBillingSnapshot(ctx).Group, err
 }
 
 func failAIChannelSelect(w http.ResponseWriter, err error, fallback string) {
@@ -181,10 +187,29 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		Fail(w, "视频分析已结束或不存在")
 		return
 	}
-	channel, userChannelID, err := selectAIRequestChannel(r, user, modelName, r.Header.Get("X-Model-Channel-ID"), r.Header.Get(userModelChannelHeader), true)
+	channelGroups := user.Groups
+	if len(channelGroups) == 0 {
+		channelGroups = []string{user.PreferredGroup}
+	}
+	var channel model.ModelChannel
+	var userChannelID string
+	var groupFailures []apiGroupError
+	for _, group := range channelGroups {
+		channel, userChannelID, _, err = selectAIRequestChannelWithGroup(r, user, modelName, r.Header.Get("X-Model-Channel-ID"), r.Header.Get(userModelChannelHeader), true, group)
+		if err == nil {
+			break
+		}
+		// 选渠道失败是本站校验（分组不存在/未解锁/无渠道），属于安全文案，可直接展示。
+		groupFailures = append(groupFailures, apiGroupError{Group: group, Message: err.Error()})
+		log.Printf("AI proxy select channel failed: model=%s group=%s err=%v", modelName, group, err)
+	}
 	if err != nil {
-		log.Printf("AI proxy select channel failed: model=%s err=%v", modelName, err)
-		failAIChannelSelect(w, err, "AI 接口请求失败")
+		if len(groupFailures) > 1 {
+			zh, _ := formatGroupFailures(groupFailures)
+			Fail(w, zh)
+		} else {
+			Fail(w, err.Error())
+		}
 		return
 	}
 	credits := 0.0
@@ -331,10 +356,8 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 			}
 			refundCredits()
 			saveAIProxyLog(logContext, response.StatusCode, string(payload), strings.TrimSpace(string(payload)))
-			message := readUpstreamAIErrorMessage(payload, response.StatusCode)
-			if service.IsTokenDanceChannel(attemptChannel) {
-				message = firstNonEmpty(service.TokenDanceRecoveryMessage(response.Header.Get("TokenDance-Recovery-Action")), message)
-			}
+			// 上游原始报错只写入后台日志；用户只看到统一脱敏文案。
+			message, _ := sanitizedAPIErrorMessage(response.StatusCode, string(payload))
 			Fail(w, message)
 			return
 		}
@@ -557,10 +580,8 @@ func serveAIResponse(w http.ResponseWriter, response *http.Response, request *ht
 			onFailure()
 		}
 		saveAIProxyLog(logContext, response.StatusCode, string(payload), strings.TrimSpace(string(payload)))
-		message := readUpstreamAIErrorMessage(payload, response.StatusCode)
-		if service.IsTokenDanceChannel(channel) {
-			message = firstNonEmpty(service.TokenDanceRecoveryMessage(response.Header.Get("TokenDance-Recovery-Action")), message)
-		}
+		// 上游原始报错只写入后台日志；用户只看到统一脱敏文案。
+		message, _ := sanitizedAPIErrorMessage(response.StatusCode, string(payload))
 		Fail(w, message)
 		return
 	}

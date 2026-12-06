@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { Activity, ArrowUpRight, BarChart3, Bot, Copy, Globe, KeyRound, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from "lucide-react";
+import { Activity, ArrowDown, ArrowUpRight, BarChart3, Bot, Copy, Globe, KeyRound, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from "lucide-react";
 import { Alert, App, Button, Collapse, DatePicker, Empty, Input, InputNumber, Modal, Popconfirm, Select, Skeleton, Switch, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { SummaryCards } from "../components/summary-cards";
@@ -52,7 +52,7 @@ export default function DashboardPage() {
     const [revokingId, setRevokingId] = useState("");
     const [keyModalOpen, setKeyModalOpen] = useState(false);
     const [keyName, setKeyName] = useState("");
-    const [keyGroup, setKeyGroup] = useState<string>("");
+    const [keyGroups, setKeyGroups] = useState<string[]>([]); // 有序调用组：主力 + 兜底，最多 5 个
     const [keyProvider, setKeyProvider] = useState("openai");
     const [keySmartRoute, setKeySmartRoute] = useState(false);
     const [keyExpiryMode, setKeyExpiryMode] = useState("never");
@@ -113,7 +113,7 @@ export default function DashboardPage() {
 
     async function createKey() {
         if (!accessToken || !keyName.trim() || keyCreating) return;
-        if (!keySmartRoute && !keyGroup) { setKeysError("请选择调用分组"); return; }
+        if (!keySmartRoute && !keyGroups.length) { setKeysError("请选择调用分组"); return; }
         let expiresAt = "";
         if (keyExpiryMode === "custom") {
             if (!keyCustomExpiry || !keyCustomExpiry.isAfter(dayjs())) { setKeysError("请选择未来的到期时间"); return; }
@@ -127,7 +127,8 @@ export default function DashboardPage() {
         try {
             const created = await createApiKey(accessToken, {
                 name: keyName.trim(),
-                group: keySmartRoute ? "auto" : keyGroup,
+                group: keySmartRoute ? "auto" : keyGroups[0] || "",
+                groups: keySmartRoute ? [] : keyGroups,
                 provider: keyProvider,
                 smartRoute: keySmartRoute,
                 expiresAt,
@@ -237,7 +238,7 @@ export default function DashboardPage() {
                                 {keysError ? <Alert className="mb-4" type="error" showIcon title={keysError} action={<Button size="small" onClick={() => void loadKeys()}>{t("wallet.retry")}</Button>} /> : null}
                                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                                     <div><h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{t("dashboard.apiKeys")}</h2><p className="mt-1 text-xs text-stone-500">{t("dashboard.apiKeysEmpty")}</p></div>
-                                    <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroup(selectedGroup); setKeyProvider("openai"); setKeySmartRoute(false); setKeyExpiryMode("never"); setKeyCustomExpiry(null); setKeyQuantity(1); setKeyUnlimitedQuota(true); setKeyQuotaLimit(1); setKeyAllowedModels([]); setKeyAllowedIPs(""); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
+                                    <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroups([selectedGroup]); setKeyProvider("openai"); setKeySmartRoute(false); setKeyExpiryMode("never"); setKeyCustomExpiry(null); setKeyQuantity(1); setKeyUnlimitedQuota(true); setKeyQuotaLimit(1); setKeyAllowedModels([]); setKeyAllowedIPs(""); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
                                 </div>
                                 {keysLoading ? <Skeleton active paragraph={{ rows: 3 }} /> : keys.length ? (
                                     <div className="divide-y divide-stone-200 rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
@@ -246,7 +247,7 @@ export default function DashboardPage() {
                                                 <div className="min-w-0">
                                                     <div className="flex flex-wrap items-center gap-2"><KeyRound className="size-4 text-stone-400" /><span className="truncate text-sm font-medium text-stone-800 dark:text-stone-200">{item.name}</span><code className="text-xs text-stone-500">{item.prefix}</code><Tag color={item.active ? "green" : "default"}>{item.active ? (locale === "zh-CN" ? "有效" : "Active") : (locale === "zh-CN" ? "已撤销" : "Revoked")}</Tag></div>
                                                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
-                                                        <Tag>{item.smartRoute ? "智能路由" : item.group}</Tag>
+                                                        <Tag>{item.smartRoute ? (locale === "zh-CN" ? "智能路由" : "Smart route") : (item.groups?.length ? item.groups.join(" → ") : item.group)}</Tag>
                                                         <Tag color="blue">{item.provider === "anthropic" ? "Anthropic" : item.provider === "other" ? "其他" : "OpenAI"}</Tag>
                                                         <span>{item.expiresAt ? `有效期至 ${new Date(item.expiresAt).toLocaleString(locale)}` : "永久有效"}</span>
                                                         <span>{item.quotaLimit && item.quotaLimit > 0 ? `额度 ${formatCredits(item.quotaUsed || 0)} / ${formatCredits(item.quotaLimit)}` : "无限额度"}</span>
@@ -271,7 +272,7 @@ export default function DashboardPage() {
                                     cancelButtonProps={{ disabled: keyCreating }}
                                     okText={locale === "zh-CN" ? "创建" : "Create"}
                                     cancelText={locale === "zh-CN" ? "取消" : "Cancel"}
-                                    okButtonProps={{ disabled: !keyName.trim() || (!keySmartRoute && !keyGroup) }}
+                                    okButtonProps={{ disabled: !keyName.trim() || (!keySmartRoute && (!keyGroups.length || keyGroups.some((group) => !group))) }}
                                 >
                                     <div className="space-y-5 py-2">
                                         <div>
@@ -294,8 +295,32 @@ export default function DashboardPage() {
                                                 <span className="text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "分组" : "Group"}</span>
                                                 <span className="flex items-center gap-2 text-xs text-stone-500"><span>{locale === "zh-CN" ? "智能路由" : "Smart route"}</span><Switch size="small" checked={keySmartRoute} onChange={setKeySmartRoute} /></span>
                                             </div>
-                                            <Select className="w-full" disabled={keySmartRoute} value={keySmartRoute ? undefined : keyGroup || undefined} onChange={setKeyGroup} options={groups} placeholder={keySmartRoute ? "自动选择支持当前模型的低价分组" : "选择一个分组"} showSearch optionFilterProp="label" />
-                                            <div className="mt-1 text-xs text-stone-500">{keySmartRoute ? "开启后不固定分组，按模型和分组倍率自动路由。" : t("profile.groupHelp")}</div>
+                                            {keySmartRoute ? (
+                                                <div className="rounded-md border border-dashed border-stone-300 px-3 py-2 text-xs text-stone-500 dark:border-stone-700">开启后不固定分组，按模型和分组倍率自动路由。</div>
+                                            ) : (
+                                                <div className="space-y-1.5">
+                                                    {keyGroups.map((group, index) => (
+                                                        <div key={index}>
+                                                            {index > 0 ? <div className="my-1 flex items-center gap-2 pl-2 text-xs text-stone-400"><ArrowDown size={14} /><span>{locale === "zh-CN" ? "上一个不可用时自动切到此分组" : "Fallback when the previous group fails"}</span></div> : null}
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-stone-100 text-[11px] font-medium text-stone-500 dark:bg-stone-800">{index === 0 ? (locale === "zh-CN" ? "主" : "1") : index + 1}</span>
+                                                                <Select
+                                                                    className="min-w-0 flex-1"
+                                                                    value={group || undefined}
+                                                                    onChange={(value) => setKeyGroups((list) => list.map((item, i) => (i === index ? value : item)))}
+                                                                    options={groups.filter((option) => !keyGroups.includes(option.value) || option.value === group)}
+                                                                    placeholder={index === 0 ? (locale === "zh-CN" ? "选择主力分组" : "Select primary group") : (locale === "zh-CN" ? "选择兜底分组" : "Select fallback group")}
+                                                                    showSearch
+                                                                    optionFilterProp="label"
+                                                                />
+                                                                {keyGroups.length > 1 ? <Button type="text" size="small" danger icon={<Trash2 size={13} />} onClick={() => setKeyGroups((list) => list.filter((_, i) => i !== index))} /> : null}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                    {keyGroups.length < 5 ? <Button type="dashed" block size="small" icon={<Plus size={13} />} onClick={() => setKeyGroups((list) => [...list, ""])}>{locale === "zh-CN" ? "新增兜底分组" : "Add fallback group"}</Button> : null}
+                                                </div>
+                                            )}
+                                            <div className="mt-1 text-xs text-stone-500">{locale === "zh-CN" ? "按顺序尝试：上一个分组不可用时自动切到下一个，全部不可用才报错。最多 5 个分组。" : "Groups are tried in order; the next is used when the previous fails. Up to 5 groups."}</div>
                                         </div>
                                         <div>
                                             <div className="mb-1.5 text-sm font-medium text-stone-700 dark:text-stone-200">{locale === "zh-CN" ? "过期时间" : "Expiration"}</div>

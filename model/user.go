@@ -69,6 +69,7 @@ type AuthUser struct {
 	Role           UserRole `json:"role"`
 	Group          string   `json:"group"`
 	PreferredGroup string   `json:"preferredGroup"`
+	Groups         []string `json:"-"` // API Key 的有序调用组（主力 + 兜底）
 	Credits        float64  `json:"credits"`
 	CreatedAt      string   `json:"createdAt"`
 	UpdatedAt      string   `json:"updatedAt"`
