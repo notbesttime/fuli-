@@ -165,7 +165,8 @@ export default function MarketPage() {
     }, [models, groupFilter]);
     const filteredListings = useMemo(() => filterMarketListings(flatListings, { ...filters, groupId: "all" }), [flatListings, filters]);
     const visibleGroupIds = useMemo(() => new Set(listings.filter((entry) => entry.group.available).map((entry) => entry.group.id)), [listings]);
-    const visibleGroups = [...groups].filter((group) => group.id !== "default" && visibleGroupIds.has(group.id)).sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
+    // 分组顺序沿用后台「模型与价格」中配置的顺序（DeepSeek 类 / GPT 类 / 其他相邻），不再按倍率重排。
+    const visibleGroups = groups.filter((group) => group.id !== "default" && visibleGroupIds.has(group.id));
     const vendors = [...new Set(listings.map(({ model }) => marketPlatform(model)))].sort((a, b) => a.localeCompare(b));
     const endpoints = [...new Set(models.map((model) => model.kind))];
     const billingModes: MarketBillingMode[] = ["image", "second", "request", "token"];
