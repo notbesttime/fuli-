@@ -154,10 +154,12 @@ export default function MarketPage() {
     const flatListings = useMemo<MarketListing[]>(() => {
         return models.flatMap((model) => {
             const available = model.prices.filter((price) => price.available);
-            if (!available.length) return [];
+            const specific = available.filter((price) => price.id !== "default");
+            const candidates = specific.length ? specific : available;
+            if (!candidates.length) return [];
             const group = groupFilter === "all"
-                ? [...available].sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name))[0]
-                : available.find((price) => price.id === groupFilter);
+                ? [...candidates].sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name))[0]
+                : candidates.find((price) => price.id === groupFilter);
             return group ? [{ model, group }] : [];
         });
     }, [models, groupFilter]);
@@ -312,7 +314,7 @@ export default function MarketPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ant-color-text-tertiary)]">分组</span>
-                    <span className="truncate text-[var(--ant-color-text-secondary)]" title={entry.model.prices.filter((price) => price.available).map((price) => price.name).join("、")}>{entry.model.prices.filter((price) => price.available).map((price) => price.name).join("、")}</span>
+                    <span className="truncate text-[var(--ant-color-text-secondary)]" title={availableGroupNames(entry.model)}>{availableGroupNames(entry.model)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ant-color-text-tertiary)]">端点</span>
@@ -548,4 +550,11 @@ function billingLabel(mode: MarketBillingMode) {
     if (mode === "second") return "按秒计费";
     if (mode === "request") return "按次计费";
     return "按张计费";
+}
+
+// 默认分组只作为兜底路由，不在模型广场展示；只有完全没有具体分组时才回退。
+function availableGroupNames(model: MarketModel) {
+    const specific = model.prices.filter((price) => price.available && price.id !== "default");
+    const list = specific.length ? specific : model.prices.filter((price) => price.available);
+    return list.map((price) => price.name).join("、");
 }
