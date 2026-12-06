@@ -68,6 +68,40 @@ func WithPersistedModelGroupSnapshot(ctx context.Context, user model.AuthUser, b
 	return context.WithValue(ctx, modelGroupContextKey{}, snapshot), nil
 }
 
+// ResolveModelGroupForModel picks a group that actually contains the model.
+// A saved preference that does not cover the model falls back to the first
+// concrete group containing it; the hidden default group is never chosen.
+func ResolveModelGroupForModel(user model.AuthUser, modelName, requested string) string {
+	settings, err := repository.GetSettings()
+	if err != nil {
+		return strings.TrimSpace(requested)
+	}
+	settings = normalizeSettings(settings)
+	group := strings.TrimSpace(requested)
+	if group == "" {
+		group = normalizationGroup(user.PreferredGroup)
+	}
+	if group != "" && group != model.DefaultUserGroup && groupContainsModel(settings, group, modelName) {
+		return group
+	}
+	for _, item := range settings.Public.ModelChannel.Pricing.Groups {
+		if item.ID == model.DefaultUserGroup {
+			continue
+		}
+		if groupContainsModel(settings, item.ID, modelName) {
+			return item.ID
+		}
+	}
+	return group
+}
+
+func groupContainsModel(settings model.Settings, group, modelName string) bool {
+	if cfg, ok := configuredModelGroup(settings.Public.ModelChannel.Pricing.Groups, group); ok && len(cfg.Models) > 0 && !slices.Contains(cfg.Models, modelName) {
+		return false
+	}
+	return len(modelChannelsForModel(channelsInGroup(settings.Private.Channels, group), modelName)) > 0
+}
+
 func WithCanvasTaskBillingSnapshot(ctx context.Context, user model.AuthUser, billing ModelBillingSnapshot) (context.Context, error) {
 	if current, ok := ctx.Value(modelGroupContextKey{}).(modelGroupSnapshot); ok {
 		if billing.Group == "" {

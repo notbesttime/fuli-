@@ -39,6 +39,11 @@ func selectAIRequestChannel(r *http.Request, user model.AuthUser, modelName stri
 	if user.APIKey != nil && user.APIKey.SmartRoute && len(groups) == 0 {
 		groups = []string{service.ResolveSmartGroupForModel(modelName)}
 	}
+	if len(groups) == 0 {
+		groups = []string{service.ResolveModelGroupForModel(user, modelName, "")}
+	} else {
+		groups[0] = service.ResolveModelGroupForModel(user, modelName, groups[0])
+	}
 	ctx, err := service.WithModelGroupSnapshot(r.Context(), user, groups...)
 	if err != nil {
 		return model.ModelChannel{}, "", err
