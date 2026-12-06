@@ -805,3 +805,71 @@ function blobToDataUrl(blob: Blob) {
         reader.readAsDataURL(blob);
     });
 }
+
+
+// ---- 原图本地缓存（7 天）----
+// 服务器只保存 JPEG；原图在浏览器本地保留 7 天，用于“下载原图”。
+const originalStore = localforage.createInstance({ name: "infinite-canvas", storeName: "image_originals" });
+const IMAGE_ORIGINAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type StoredImageOriginal = { dataUrl: string; expiresAt: number };
+
+export async function saveImageOriginal(id: string, dataUrl: string) {
+    if (!id || !dataUrl || !dataUrl.startsWith("data:")) return;
+    const record: StoredImageOriginal = { dataUrl, expiresAt: Date.now() + IMAGE_ORIGINAL_TTL_MS };
+    await originalStore.setItem(id, record).catch(() => undefined);
+}
+
+export async function readImageOriginal(id: string) {
+    if (!id || typeof window === "undefined") return "";
+    const record = await originalStore.getItem<StoredImageOriginal>(id).catch(() => null);
+    if (!record) return "";
+    if (record.expiresAt <= Date.now()) {
+        await originalStore.removeItem(id).catch(() => undefined);
+        return "";
+    }
+    return record.dataUrl;
+}
+
+export async function cleanupImageOriginals() {
+    if (typeof window === "undefined") return;
+    const keys = await originalStore.keys().catch(() => []);
+    const now = Date.now();
+    await Promise.all(
+        keys.map(async (key) => {
+            const record = await originalStore.getItem<StoredImageOriginal>(key).catch(() => null);
+            if (!record || record.expiresAt <= now) await originalStore.removeItem(key).catch(() => undefined);
+        }),
+    );
+}
+
+export async function toJpegDataUrl(source: string, quality = 0.88) {
+    if (!source || typeof document === "undefined") return "";
+    if (source.startsWith("data:image/jpeg")) return source;
+    const blob = await (source.startsWith("data:") ? fetch(source) : fetch(getProxyUrl(source))).then((response) => response.blob()).catch(() => null);
+    if (!blob) return "";
+    if (blob.type === "image/jpeg" && source.startsWith("data:")) return source;
+    const bitmap = await createImageBitmap(blob).catch(() => null);
+    if (!bitmap) return "";
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (!context) return "";
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close?.();
+    return canvas.toDataURL("image/jpeg", quality);
+}
+
+// 生成后 30 分钟内，服务器内存里还留着原图；错过则返回空，前端回退到 JPEG。
+export async function fetchGeneratedImageOriginal(url: string) {
+    if (!url) return "";
+    const base = url.split("?")[0];
+    if (!/\/api\/generated-images\/[a-f0-9]{32}\.jpg$/.test(base)) return "";
+    if (typeof window === "undefined") return "";
+    const response = await fetch(getProxyUrl(base + "/original")).catch(() => null);
+    if (!response || !response.ok) return "";
+    return blobToDataUrl(await response.blob()).catch(() => "");
+}

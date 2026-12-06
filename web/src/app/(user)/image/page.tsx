@@ -53,7 +53,7 @@ import { ImageRequestError, batchCanvasImageTaskStatus, createCanvasImageTask, d
 import { comfyOutputStorageKey, getWorkflowTask, isRetryableWorkflowError, submitWorkflowTask } from "@/services/api/workflow-generation";
 import { parseWorkflowRef, type WorkflowRef } from "@/lib/workflow-channel";
 import { deleteImageGenerationLogs, fetchImageGenerationLogs, saveImageGenerationLogs } from "@/services/api/generation-logs";
-import { deleteImagePreviews, deleteStoredImages, deleteUnusedImagePreviews, ensureImagePreview, getImagePreviewRevision, imageToDataUrl, previewUrlFor, readRemoteImageFile, resolveImageUrl, subscribeImagePreviews, uploadImage, uploadRemoteImageToServer } from "@/services/image-storage";
+import { cleanupImageOriginals, deleteImagePreviews, deleteStoredImages, deleteUnusedImagePreviews, ensureImagePreview, fetchGeneratedImageOriginal, getImagePreviewRevision, imageToDataUrl, previewUrlFor, readImageOriginal, readRemoteImageFile, resolveImageUrl, saveImageOriginal, subscribeImagePreviews, toJpegDataUrl, uploadImage, uploadRemoteImageToServer } from "@/services/image-storage";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { ReferenceImage } from "@/types/image";
@@ -202,6 +202,7 @@ export default function ImagePage() {
 
     useEffect(() => {
         void refreshCategories();
+        void cleanupImageOriginals();
         try {
             const storedLayout = window.localStorage?.getItem(WORKBENCH_LAYOUT_KEY);
             if (storedLayout === "side" || storedLayout === "bottom") setWorkbenchLayoutState(storedLayout);
@@ -413,6 +414,24 @@ export default function ImagePage() {
     const clearPrompt = () => {
         setPrompt("");
     };
+
+    const savedOriginalIdsRef = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        if (!token || typeof window === "undefined") return;
+        const pending = logs
+            .flatMap((log) => log.images || [])
+            .filter((image) => image?.id && image.dataUrl && /\/api\/generated-images\/[a-f0-9]{32}\.jpg$/.test(image.dataUrl.split("?")[0]))
+            .filter((image) => !savedOriginalIdsRef.current.has(image.id));
+        if (!pending.length) return;
+        void (async () => {
+            for (const image of pending) {
+                savedOriginalIdsRef.current.add(image.id);
+                if (await readImageOriginal(image.id).catch(() => "")) continue;
+                const original = await fetchGeneratedImageOriginal(image.dataUrl).catch(() => "");
+                if (original) await saveImageOriginal(image.id, original);
+            }
+        })();
+    }, [logs, token]);
 
     const generate = async () => {
         const snapshot = buildRequestSnapshot();
@@ -639,9 +658,10 @@ export default function ImagePage() {
 
     const downloadImage = async (image: GeneratedImage, index: number) => {
         try {
-            const dataUrl = await imageToDataUrl(image);
+            const original = await readImageOriginal(image.id).catch(() => "");
+            const dataUrl = original || (await imageToDataUrl(image));
             const response = await fetch(dataUrl || image.dataUrl);
-            const file = await readRemoteImageFile(response, "image-" + (index + 1), image.mimeType);
+            const file = await readRemoteImageFile(response, "image-" + (index + 1), original ? undefined : image.mimeType);
             saveAs(file, file.name);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "图片下载失败");
@@ -895,11 +915,12 @@ export default function ImagePage() {
             const remoteLogs = await fetchImageGenerationLogs<GenerationLog>(token);
             const mergedLogs = await mergeGenerationLogs(remoteLogs, localLogs);
             const categorized = withWorkflowLogCategories(mergedLogs, storedCategories);
+            const trimmedLogs = trimImageHistory(categorized.logs);
             setCategories(categorized.categories);
-            setLogs(categorized.logs);
+            setLogs(trimmedLogs);
             // 落盘失败（容量/配额）不应挡住展示。
-            await replaceStoredImageHistory(categorized.logs, categorized.categories).catch(() => undefined);
-            return categorized.logs;
+            await replaceStoredImageHistory(trimmedLogs, categorized.categories).catch(() => undefined);
+            return trimmedLogs;
         } catch {
             // Keep local history available when account sync fails.
             return undefined;
@@ -1139,6 +1160,16 @@ export default function ImagePage() {
             if (!image) throw new Error("接口没有返回图片");
             const meta = image.width && image.height && image.mimeType ? { width: image.width, height: image.height, mimeType: image.mimeType } : await readImageMeta(image.dataUrl);
             const nextImage: GeneratedImage = { ...image, durationMs: performance.now() - itemStartedAt, width: meta.width, height: meta.height, bytes: image.bytes || getDataUrlByteSize(image.dataUrl), mimeType: image.mimeType || (image.dataUrl.startsWith("data:") ? meta.mimeType : undefined) };
+            // 原图只留在浏览器本地 7 天；历史/展示统一换成 JPEG，避免再被 base64 撑大。
+            if (nextImage.dataUrl.startsWith("data:")) {
+                await saveImageOriginal(nextImage.id, nextImage.dataUrl);
+                const jpeg = await toJpegDataUrl(nextImage.dataUrl).catch(() => "");
+                if (jpeg) {
+                    nextImage.dataUrl = jpeg;
+                    nextImage.mimeType = "image/jpeg";
+                    nextImage.bytes = getDataUrlByteSize(jpeg);
+                }
+            }
             setResults((value) => updateResult(value, resultId, { status: "success", image: nextImage, durationMs: nextImage.durationMs }));
             return nextImage;
         } catch (error) {
@@ -2752,10 +2783,18 @@ async function readStoredLogs() {
             values.push(value);
         });
         const logs = await Promise.all(values.map(normalizeLog));
-        return dedupeGenerationLogs(logs);
+        return trimImageHistory(dedupeGenerationLogs(logs));
     } catch {
         return [];
     }
+}
+
+function trimImageHistory(logs: GenerationLog[]) {
+    const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+    return logs
+        .filter((log) => (Number(log.createdAt) || 0) >= cutoff)
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+        .slice(0, 500);
 }
 
 async function readStoredCategories() {

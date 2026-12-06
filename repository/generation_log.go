@@ -255,3 +255,12 @@ func generationLogIdentityValues(values ...string) []string {
 	return result
 }
 
+
+func CleanupExpiredImageGenerationLogs(before string) (int64, error) {
+	db, err := DB()
+	if err != nil {
+		return 0, err
+	}
+	result := db.Where("created_at <> ? AND created_at < ?", "", before).Delete(&model.ImageGenerationLog{})
+	return result.RowsAffected, result.Error
+}
