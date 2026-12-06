@@ -50,7 +50,7 @@ export function CanvasModelSelect({ value, options, onChange, title = "模型", 
         if (!result.length && options.length) result.push({ group: { id: "default", name: "默认分组", ratio: 1 }, models: options });
         return result;
     }, [options, publicSettings]);
-    const current = groups.find((item) => item.models.includes(value))?.group.id || user?.preferredGroup || groups[0]?.group.id || "";
+    const current = groups.find((item) => item.group.id === user?.preferredGroup && item.models.includes(value))?.group.id || groups.find((item) => item.models.includes(value))?.group.id || user?.preferredGroup || groups[0]?.group.id || "";
     const selectedGroup = groups.find((item) => item.group.id === activeGroup) || groups.find((item) => item.group.id === current) || groups[0];
     const filtered = (selectedGroup?.models || []).filter((model) => !search.trim() || model.toLowerCase().includes(search.trim().toLowerCase()));
     if (!options.length) {

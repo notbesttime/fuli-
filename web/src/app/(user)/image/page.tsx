@@ -1555,7 +1555,7 @@ function WorkbenchPanel({
                                 label="分辨率"
                                 value={tierForSize(config.size || "auto")}
                                 options={imageResolutionTiers
-                                    .filter((item) => item.tier <= Math.max(1, maxSizeTierForModel(config.model)))
+                                    .filter((item) => item.tier <= Math.max(1, maxSizeTierForModel(model)))
                                     .filter((item) => item.tier !== 4 || isSizeWithinPixelLimit(resolveSize(ratioForSize(config.size || "auto"), item.value)))
                                     .map((item) => ({ value: item.value, label: item.label }))}
                                 onChange={(value) => updateConfig("size", resolveSize(ratioForSize(config.size || "auto"), value))}
@@ -2029,7 +2029,7 @@ function GenerationSettings({ config, model, updateConfig, openConfigDialog }: {
                     </div>
                 </div>
             </section>
-            <ImageSettingsPanel config={config} onConfigChange={(key, value) => updateConfig(key, value)} theme={theme} showTitle={false} className="space-y-3" maxCount={10} />
+            <ImageSettingsPanel config={{ ...config, model }} onConfigChange={(key, value) => updateConfig(key, value)} theme={theme} showTitle={false} className="space-y-3" maxCount={10} />
         </div>
     );
 }

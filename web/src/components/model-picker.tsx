@@ -38,6 +38,7 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
     const token = useUserStore((state) => state.token);
     const savePreferences = useUserStore((state) => state.savePreferences);
     const userReady = useUserStore((state) => state.isReady);
+    const preferredGroup = useUserStore((state) => state.user?.preferredGroup);
     const publicSettings = useConfigStore((state) => state.publicSettings);
     const workflowEnabled = Boolean(onWorkflowChange && capability && capability !== "text");
     const channelOptions = useMemo<PickerOption[]>(() => {
@@ -79,7 +80,7 @@ export function ModelPicker({ config, value, channelId, capability, onChange, wo
         return channelOptions.find((item) => item.model === value && item.channelId === channelId) || channelOptions.find((item) => item.model === value);
     }, [channelId, channelOptions, value, workflowEnabled, workflowRef]);
     const current = workflowRef && workflowEnabled ? (currentOption && "label" in currentOption ? currentOption.label : "") : value || "";
-    const currentGroup = groupOptions.find((item) => item.models.some((option) => option.key === currentOption?.key));
+    const currentGroup = groupOptions.find((item) => item.group.id === preferredGroup && item.models.some((option) => option.key === currentOption?.key)) || groupOptions.find((item) => item.models.some((option) => option.key === currentOption?.key));
     const selectedGroup = groupOptions.find((item) => item.group.id === activeGroup) || groupOptions[0];
     const filteredModels = (selectedGroup?.models || []).filter((option) => {
         const keyword = search.trim().toLowerCase();
