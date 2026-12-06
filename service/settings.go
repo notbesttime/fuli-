@@ -81,6 +81,10 @@ func SaveSettings(settings model.Settings) (model.Settings, error) {
 	}
 	settings.Private = normalizePrivateSetting(settings.Private)
 	saved = normalizeSettings(saved)
+	// 后台编辑渠道时允许只追加/删除部分 Key，避免必须重填整串密钥。
+	if err := applyChannelAPIKeyEdits(&settings, saved); err != nil {
+		return model.Settings{}, err
+	}
 	for i := range settings.Public.ModelChannel.Pricing.Groups {
 		group := &settings.Public.ModelChannel.Pricing.Groups[i]
 		if previous, ok := configuredModelGroup(saved.Public.ModelChannel.Pricing.Groups, group.ID); ok {
@@ -825,6 +829,8 @@ func normalizePrivateSetting(setting model.PrivateSetting) model.PrivateSetting 
 func hidePrivateAPIKeys(settings model.Settings) model.Settings {
 	for i := range settings.Private.Channels {
 		settings.Private.Channels[i].APIKey = ""
+		settings.Private.Channels[i].APIKeyAppend = ""
+		settings.Private.Channels[i].APIKeyRemove = nil
 		settings.Private.Channels[i].UploadAPIKey = ""
 	}
 	for i := range settings.Private.Storage.Providers {
@@ -865,6 +871,58 @@ func keepPrivateAuthSecrets(settings *model.Settings, saved model.Settings) {
 	if strings.TrimSpace(settings.Private.Auth.LinuxDo.ClientSecret) == "" {
 		settings.Private.Auth.LinuxDo.ClientSecret = saved.Private.Auth.LinuxDo.ClientSecret
 	}
+}
+
+// applyChannelAPIKeyEdits 把后台的增量 Key 编辑（追加新 Key / 按从 0 开始的序号删除旧 Key）合并进已保存的 Key 池。
+func applyChannelAPIKeyEdits(settings *model.Settings, saved model.Settings) error {
+	for i := range settings.Private.Channels {
+		channel := &settings.Private.Channels[i]
+		hasEdit := len(channel.APIKeyRemove) > 0 || strings.TrimSpace(channel.APIKeyAppend) != ""
+		if !hasEdit {
+			channel.APIKeyAppend = ""
+			channel.APIKeyRemove = nil
+			continue
+		}
+		savedChannel, ok := findSavedChannel(*channel, saved.Private.Channels, i)
+		if !ok {
+			return safeMessageError{message: "渠道不存在或已被删除，请刷新后重试"}
+		}
+		keys := ChannelAPIKeys(savedChannel)
+		remove := make(map[int]struct{}, len(channel.APIKeyRemove))
+		for _, index := range channel.APIKeyRemove {
+			remove[index] = struct{}{}
+		}
+		result := make([]string, 0, len(keys))
+		for index, key := range keys {
+			if _, drop := remove[index]; !drop {
+				result = append(result, key)
+			}
+		}
+		seen := make(map[string]struct{}, len(result))
+		for _, key := range result {
+			seen[key] = struct{}{}
+		}
+		for _, field := range strings.FieldsFunc(channel.APIKeyAppend, func(r rune) bool {
+			return r == ',' || r == '\n' || r == '\r' || r == ';' || r == '|'
+		}) {
+			key := strings.TrimSpace(field)
+			if key == "" {
+				continue
+			}
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			result = append(result, key)
+		}
+		channel.APIKey = strings.Join(result, "\n")
+		channel.APIKeyAppend = ""
+		channel.APIKeyRemove = nil
+		if strings.TrimSpace(channel.APIKey) == "" && channel.Enabled && !isWorkflowChannelProtocol(channel.Protocol) {
+			return safeMessageError{message: "渠道「" + channel.Name + "」至少保留一个 API Key"}
+		}
+	}
+	return nil
 }
 
 func findSavedChannel(channel model.ModelChannel, saved []model.ModelChannel, index int) (model.ModelChannel, bool) {

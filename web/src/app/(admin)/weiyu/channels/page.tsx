@@ -16,6 +16,7 @@ type ChannelFormValues = {
     protocol: AdminModelChannel["protocol"];
     baseUrl: string;
     apiKey: string;
+    apiKeyAppend: string;
     models: string[];
     groups: string[];
     weight: number;
@@ -52,6 +53,8 @@ export default function AdminChannelsPage() {
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
     const [testingKey, setTestingKey] = useState<string | null>(null);
+    // 编辑已有渠道时，被勾选删除的已有 Key 序号（从 0 开始）；新增 Key 走 apiKeyAppend。
+    const [removedKeyIndexes, setRemovedKeyIndexes] = useState<number[]>([]);
     const [fetchingModels, setFetchingModels] = useState(false);
     const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
     const [keyword, setKeyword] = useState("");
@@ -84,17 +87,20 @@ export default function AdminChannelsPage() {
 
     const openCreate = () => {
         form.setFieldsValue(viewToForm(emptyChannel()));
+        setRemovedKeyIndexes([]);
         setCreating(true);
     };
 
     const openEdit = (index: number) => {
         form.setFieldsValue(viewToForm(channels[index]));
+        setRemovedKeyIndexes([]);
         setEditingIndex(index);
     };
 
     const closeEditor = () => {
         setCreating(false);
         setEditingIndex(null);
+        setRemovedKeyIndexes([]);
     };
 
     useEffect(() => {
@@ -110,7 +116,7 @@ export default function AdminChannelsPage() {
         const base = isNew ? emptyChannel() : channels[editingIndex];
         let converted: Partial<AdminModelChannel>;
         try {
-            converted = formToChannel(values);
+            converted = formToChannel(values, removedKeyIndexes);
         } catch (err) {
             form.setFields([{ name: "modelMappingText", errors: [err instanceof Error ? err.message : "模型重定向格式错误"] }]);
             return;
@@ -442,13 +448,52 @@ export default function AdminChannelsPage() {
                             </Form.Item>
                         </Col>
                         <Col span={24}>
-                            <Form.Item
-                                name="apiKey"
-                                label="API Key（支持 Key 池）"
-                                extra="多个 Key 用换行 / 逗号 / 分号分隔，系统会轮询使用；某个 Key 出错只冷却它自己。编辑时留空表示保留原密钥；新建渠道必须填写（工作流渠道除外）。"
-                            >
-                                <Input.TextArea rows={3} placeholder="留空则保留原密钥；多个 Key 一行一个" autoComplete="new-password" spellCheck={false} />
-                            </Form.Item>
+                            {editingIndex === null ? (
+                                <Form.Item
+                                    name="apiKey"
+                                    label="API Key（支持 Key 池）"
+                                    extra="多个 Key 用换行 / 逗号 / 分号分隔，系统会轮询使用；某个 Key 出错只冷却它自己。新建渠道必须填写（工作流渠道除外）。"
+                                >
+                                    <Input.TextArea rows={3} placeholder="多个 Key 一行一个" autoComplete="new-password" spellCheck={false} />
+                                </Form.Item>
+                            ) : (
+                                <div>
+                                    <div className="mb-1.5 text-sm">API Key（支持 Key 池）</div>
+                                    <div className="rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+                                        <div className="mb-1.5 text-xs text-stone-500">已有密钥（只显示打码后的值；点右侧按钮可删除，不需要重填）</div>
+                                        <div className="mb-3 space-y-1.5">
+                                            {(keyPoolMap.get(channels[editingIndex]?.id || "") || []).length ? (
+                                                (keyPoolMap.get(channels[editingIndex]?.id || "") || []).map((item, keyIndex) => {
+                                                    const removed = removedKeyIndexes.includes(keyIndex);
+                                                    return (
+                                                        <div key={item.label + keyIndex} className="flex items-center justify-between gap-2 rounded-md bg-stone-50 px-2.5 py-1.5 text-xs dark:bg-stone-800/60">
+                                                            <span className="flex min-w-0 items-center gap-2">
+                                                                <Tag className="m-0">{item.label}</Tag>
+                                                                <span className={`truncate font-mono ${removed ? "text-stone-400 line-through" : "text-stone-600 dark:text-stone-300"}`}>{item.masked}</span>
+                                                                {!item.available ? <Tag color="red" className="m-0">冷却中</Tag> : null}
+                                                            </span>
+                                                            <Button
+                                                                size="small"
+                                                                type={removed ? "primary" : "text"}
+                                                                danger={!removed}
+                                                                onClick={() => setRemovedKeyIndexes((list) => (removed ? list.filter((index) => index !== keyIndex) : [...list, keyIndex]))}
+                                                            >
+                                                                {removed ? "撤销删除" : "删除"}
+                                                            </Button>
+                                                        </div>
+                                                    );
+                                                })
+                                            ) : (
+                                                <div className="text-xs text-stone-500">暂未读取到已有密钥</div>
+                                            )}
+                                        </div>
+                                        <Form.Item name="apiKeyAppend" label={<span className="text-xs">新增 API Key（可选）</span>} className="!mb-0">
+                                            <Input.TextArea rows={2} placeholder="需要新增时在这里粘贴，一行一个；留空表示不新增" autoComplete="new-password" spellCheck={false} />
+                                        </Form.Item>
+                                    </div>
+                                    <div className="mt-1 text-xs text-stone-500">已有密钥无需重填：只删除不要的、在下方追加新的即可。全部删除时至少保留一个 Key。</div>
+                                </div>
+                            )}
                         </Col>
                         <Col span={24}>
                             <Form.Item label="模型" required={false}>
@@ -514,6 +559,7 @@ function viewToForm(channel: AdminModelChannel): ChannelFormValues {
         protocol: channel.protocol,
         baseUrl: channel.baseUrl || "",
         apiKey: "",
+        apiKeyAppend: "",
         modelMappingText: channel.modelMapping ? JSON.stringify(channel.modelMapping) : "",
         models: channel.models || [],
         groups: channel.groups?.length ? channel.groups : ["default"],
@@ -524,7 +570,7 @@ function viewToForm(channel: AdminModelChannel): ChannelFormValues {
     };
 }
 
-function formToChannel(values: ChannelFormValues): Partial<AdminModelChannel> {
+function formToChannel(values: ChannelFormValues, removedKeyIndexes: number[] = []): Partial<AdminModelChannel> {
     let modelMapping: Record<string, string> = {};
     const rawMapping = (values.modelMappingText || "").trim();
     if (rawMapping) {
@@ -540,6 +586,8 @@ function formToChannel(values: ChannelFormValues): Partial<AdminModelChannel> {
         protocol: values.protocol,
         baseUrl: values.baseUrl.trim(),
         apiKey: (values.apiKey || "").trim(),
+        apiKeyAppend: (values.apiKeyAppend || "").trim(),
+        apiKeyRemove: removedKeyIndexes,
         models: values.models || [],
         modelMapping,
         groups: values.groups?.length ? values.groups : ["default"],

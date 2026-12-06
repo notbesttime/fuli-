@@ -20,7 +20,10 @@ type ModelChannel struct {
 	Name     string   `json:"name"`
 	BaseURL  string   `json:"baseUrl"`
 	APIKey   string   `json:"apiKey"`
-	Models   []string `json:"models"`
+	// APIKeyAppend / APIKeyRemove 仅用于后台编辑时的增量修改：追加新 Key、按从 0 开始的序号删除旧 Key，不落库。
+	APIKeyAppend string   `json:"apiKeyAppend,omitempty"`
+	APIKeyRemove []int    `json:"apiKeyRemove,omitempty"`
+	Models       []string `json:"models"`
 	Groups   []string `json:"groups,omitempty"`
 	Weight   int      `json:"weight"`
 	Timeout  int      `json:"timeout"`
