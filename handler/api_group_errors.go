@@ -28,6 +28,10 @@ func sanitizedAPIErrorMessage(status int, upstream string) (zh, en string) {
 		return "服务暂时不可用", "Service temporarily unavailable"
 	case strings.Contains(text, "model not found"), strings.Contains(text, "does not support"), strings.Contains(text, "not supported"):
 		return "当前分组不支持该模型", "This group does not support the model"
+	case strings.Contains(text, "裸露"), strings.Contains(text, "色情"), strings.Contains(text, "情色"),
+		strings.Contains(text, "content policy"), strings.Contains(text, "moderation"),
+		strings.Contains(text, "upstream_text_reply"), strings.Contains(text, "safety"), strings.Contains(text, "violat"):
+		return "提示词可能触发上游内容安全限制，请修改后重试", "The prompt may violate the upstream content safety policy. Please adjust and retry."
 	case status == 0:
 		return "网络连接失败", "Network connection failed"
 	default:
