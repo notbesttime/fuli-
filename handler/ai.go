@@ -334,6 +334,13 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if response.StatusCode >= http.StatusBadRequest {
 			payload, _ := io.ReadAll(io.LimitReader(response.Body, 256*1024))
 			response.Body.Close()
+			// 上游不支持 Responses API（404/405）时，回退到 Chat Completions 并转译回 Responses。
+			// 只在原生转发明确失败时触发，原生支持 Responses 的渠道不受影响。
+			if path == "/responses" && (response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusMethodNotAllowed) {
+				if bridgeResponsesToChatCompletions(w, r, attemptChannel, body, contentType, modelName, user, credits, tokenBilling, logContext, ctx, refundCredits) {
+					return
+				}
+			}
 			multiKey := len(service.ChannelAPIKeys(attemptChannel)) > 1
 			if !(multiKey && service.IsKeyPoolError(response.StatusCode)) {
 				service.ReportChannelFailure(attemptChannel.ID, response.StatusCode, string(payload))
