@@ -37,9 +37,10 @@ function alignToStep(value: number, step = 16) {
     return Math.max(step, Math.round(value / step) * step);
 }
 
-// 4K 档的面积上限：实测 3840×2160（8.29M）可用，方形 3840×3840（14.7M）420 秒超时。
-// 超过上限时按面积自适应收缩，保证每个比例都能选 4K 档。
-export const MAX_4K_PIXELS = 8400000;
+// 4K 档的面积上限：按 3840 长边原生输出，最高方形 3840×3840（14.7M）。
+// 之前为规避上游超时压到 850 万像素，导致 1:1/4:3 实际只出 2K；现已放开，
+// 配合前端 900s 与渠道 900s 超时，让全比例都能拿到原生 4K。
+export const MAX_4K_PIXELS = 16000000;
 
 function alignDown(value: number, step = 16) {
     return Math.max(step, Math.floor(value / step) * step);
