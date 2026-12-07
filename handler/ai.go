@@ -723,16 +723,22 @@ func readUpstreamAIErrorMessage(body []byte, statusCode int) string {
 		Msg     string `json:"msg"`
 		Message string `json:"message"`
 	}
+	message := ""
 	if len(body) > 0 && json.Unmarshal(body, &payload) == nil {
 		if payload.Error != nil && strings.TrimSpace(payload.Error.Message) != "" {
-			return payload.Error.Message
+			message = payload.Error.Message
+		} else if strings.TrimSpace(payload.Msg) != "" {
+			message = payload.Msg
+		} else {
+			message = payload.Message
 		}
-		if strings.TrimSpace(payload.Msg) != "" {
-			return payload.Msg
-		}
-		if strings.TrimSpace(payload.Message) != "" {
-			return payload.Message
-		}
+	}
+	// 上游繁忙/限流统一成「上游限流」，其余地址信息脱敏后再回显。
+	if reason := service.UpstreamRateLimitReason(message); reason != "" {
+		return reason
+	}
+	if message = service.RedactUpstreamText(strings.TrimSpace(message)); message != "" {
+		return message
 	}
 	if statusCode > 0 {
 		return fmt.Sprintf("AI 接口请求失败：%d", statusCode)

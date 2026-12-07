@@ -64,6 +64,12 @@ type AICallLogInput struct {
 }
 
 func SaveAICallLog(input AICallLogInput) {
+	input.ResponseBody = RedactUpstreamText(input.ResponseBody)
+	input.Error = RedactUpstreamText(input.Error)
+	// 上游繁忙/限流统一展示成「上游限流」，不再回显上游原文。
+	if reason := UpstreamRateLimitReason(input.ResponseBody); reason != "" {
+		input.ResponseBody, input.Error = reason, reason
+	}
 	responseBody := normalizeAICallResponseLog(input.ResponseBody, input.Error)
 	failed := strings.TrimSpace(input.Error) != ""
 	failure := &failed
@@ -400,6 +406,9 @@ func extractAICallFailureReason(raw string, failed *bool) string {
 	if raw == "" {
 		return ""
 	}
+	if reason := UpstreamRateLimitReason(raw); reason != "" {
+		return reason
+	}
 	var payload any
 	if err := json.Unmarshal([]byte(raw), &payload); err == nil {
 		reasons := []string{}
@@ -505,6 +514,7 @@ func cleanPlainLogText(value string) string {
 	}
 	value = longDataURLPattern.ReplaceAllString(value, "[redacted image data]")
 	value = longBase64TextPattern.ReplaceAllString(value, `"[redacted large base64/string]"`)
+	value = RedactUpstreamText(value)
 	value = html.UnescapeString(htmlTagPattern.ReplaceAllString(value, " "))
 	value = whitespacePattern.ReplaceAllString(value, " ")
 	value = strings.TrimSpace(value)
@@ -517,20 +527,26 @@ func cleanPlainLogText(value string) string {
 func redactLargePlainLogText(value string) string {
 	value = longDataURLPattern.ReplaceAllString(value, "[redacted image data]")
 	value = longBase64TextPattern.ReplaceAllString(value, `"[redacted large base64/string]"`)
-	return strings.TrimSpace(value)
+	return strings.TrimSpace(RedactUpstreamText(value))
 }
 
 func redactLargeLogStrings(value *any) {
 	switch typed := (*value).(type) {
 	case map[string]any:
 		for key, item := range typed {
-			if text, ok := item.(string); ok && isLargeLogString(text) {
-				typed[key] = fmt.Sprintf("[redacted large string len=%d]", len(text))
+			if text, ok := item.(string); ok {
+				if isLargeLogString(text) {
+					typed[key] = fmt.Sprintf("[redacted large string len=%d]", len(text))
+					continue
+				}
+				typed[key] = RedactUpstreamText(text)
 				continue
 			}
 			redactLargeLogStrings(&item)
 			typed[key] = item
 		}
+	case string:
+		*value = RedactUpstreamText(typed)
 	case []any:
 		for index, item := range typed {
 			redactLargeLogStrings(&item)

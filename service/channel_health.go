@@ -154,7 +154,11 @@ func ReportChannelFailure(channelID string, status int, upstreamError string) {
 	now := time.Now()
 	item.ID = channelID
 	item.Reason = reason
-	item.UpstreamError = truncateRunes(upstreamError, channelHealthErrorLimit)
+	upstreamText := RedactUpstreamText(truncateRunes(upstreamError, channelHealthErrorLimit))
+	if rateLimitReason := UpstreamRateLimitReason(upstreamError); rateLimitReason != "" {
+		upstreamText = rateLimitReason
+	}
+	item.UpstreamError = upstreamText
 	if reason == model.ChannelReasonUpstreamError {
 		if !item.LastFailedAt.IsZero() && now.Sub(item.LastFailedAt) > channelHealthFailureWindow {
 			item.Failures = 0

@@ -1758,11 +1758,17 @@ func readAdminChannelError(body []byte, statusCode int, fallback string) error {
 		Msg string `json:"msg"`
 	}
 	if len(body) > 0 && json.Unmarshal(body, &payload) == nil {
+		message := ""
 		if payload.Error != nil && strings.TrimSpace(payload.Error.Message) != "" {
-			return safeMessageError{message: payload.Error.Message}
+			message = payload.Error.Message
+		} else if strings.TrimSpace(payload.Msg) != "" {
+			message = payload.Msg
 		}
-		if strings.TrimSpace(payload.Msg) != "" {
-			return safeMessageError{message: payload.Msg}
+		if rateLimitReason := UpstreamRateLimitReason(message); rateLimitReason != "" {
+			return safeMessageError{message: rateLimitReason}
+		}
+		if message = strings.TrimSpace(RedactUpstreamText(message)); message != "" {
+			return safeMessageError{message: message}
 		}
 	}
 	if statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden {
