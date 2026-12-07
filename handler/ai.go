@@ -373,7 +373,9 @@ func proxyAIRequest(w http.ResponseWriter, r *http.Request, path string) {
 		if tokenBilling {
 			capture := &tailCaptureWriter{ResponseWriter: w}
 			serveAIResponse(capture, response, request, attemptChannel, logContext, refundCredits)
-			settleTokenBilling(r.Context(), capture.Tail(), user.ID, modelName, prepared.path, credits)
+			if !capture.UpstreamFailed() {
+				settleTokenBilling(r.Context(), capture.Tail(), user.ID, modelName, prepared.path, credits)
+			}
 			return
 		}
 		serveAIResponse(w, response, request, attemptChannel, logContext, refundCredits)
@@ -414,7 +416,8 @@ func geminiStreamRequested(body []byte) bool {
 // tailCaptureWriter 透传响应并保留末尾片段，供 token 用量结算使用。
 type tailCaptureWriter struct {
 	http.ResponseWriter
-	buf []byte
+	buf          []byte
+	upstreamFail bool
 }
 
 const tailCaptureLimit = 128 * 1024
@@ -432,6 +435,9 @@ func (t *tailCaptureWriter) Flush() {
 		flusher.Flush()
 	}
 }
+
+// UpstreamFailed 表示上游在 200 的流式响应里下发了 error 事件（繁忙/限流常见）。
+func (t *tailCaptureWriter) UpstreamFailed() bool { return t.upstreamFail }
 
 func (t *tailCaptureWriter) Tail() []byte { return t.buf }
 
@@ -606,7 +612,20 @@ func serveAIResponse(w http.ResponseWriter, response *http.Response, request *ht
 		}
 	}
 	w.WriteHeader(response.StatusCode)
-	responseBody := copyAIResponseBody(w, response.Body, !strings.HasPrefix(strings.ToLower(response.Header.Get("Content-Type")), "video/"))
+	stream := newBusyStreamReader(response.Body)
+	responseBody := copyAIResponseBody(w, stream, !strings.HasPrefix(strings.ToLower(response.Header.Get("Content-Type")), "video/"))
+	if stream.busy {
+		// 上游用 200 的流下发限流错误：补标准错误事件后收尾，避免客户端只看到断流。
+		if capture, ok := w.(*tailCaptureWriter); ok {
+			capture.upstreamFail = true
+		}
+		writeUpstreamErrorEvent(w, logContext.Endpoint == "/responses")
+		if onFailure != nil {
+			onFailure()
+		}
+		saveAIProxyLog(logContext, http.StatusServiceUnavailable, responseBody, service.UpstreamRateLimitText())
+		return
+	}
 	saveAIProxyLog(logContext, response.StatusCode, responseBody, "")
 }
 
@@ -633,6 +652,86 @@ func copyAIResponseBody(w http.ResponseWriter, body io.Reader, capture bool) str
 	}
 }
 
+// busyStreamReader 原样透传上游流，同时识别流里的 SSE 错误事件（上游 200 + error 的繁忙场景）。
+type busyStreamReader struct {
+	io.Reader
+	pending []byte
+	busy    bool
+}
+
+func newBusyStreamReader(body io.Reader) *busyStreamReader {
+	return &busyStreamReader{Reader: body}
+}
+
+func (s *busyStreamReader) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	if n > 0 && !s.busy {
+		s.pending = append(s.pending, p[:n]...)
+		for {
+			index := bytes.IndexByte(s.pending, '\n')
+			if index < 0 {
+				break
+			}
+			line := string(s.pending[:index])
+			s.pending = s.pending[index+1:]
+			if upstreamStreamBusy(line) {
+				s.busy = true
+				break
+			}
+		}
+		if len(s.pending) > 64*1024 {
+			s.pending = nil
+		}
+	}
+	return n, err
+}
+
+// upstreamStreamBusy 只认 data: 行里顶层带 error 对象的事件，避免正文提到繁忙就误判。
+func upstreamStreamBusy(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "data:") {
+		return false
+	}
+	payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
+	if !strings.HasPrefix(payload, "{") {
+		return false
+	}
+	var body struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal([]byte(payload), &body) != nil {
+		return false
+	}
+	if len(body.Error) == 0 || string(body.Error) == "null" || string(body.Error) == "{}" {
+		return false
+	}
+	return service.UpstreamRateLimitReason(payload) != ""
+}
+
+// writeUpstreamErrorEvent 上游在流里报错后，补一个客户端能识别的错误事件并收尾。
+func writeUpstreamErrorEvent(w io.Writer, responses bool) {
+	message := service.UpstreamRateLimitText()
+	if responses {
+		payload, err := json.Marshal(map[string]any{
+			"type": "response.failed",
+			"response": map[string]any{
+				"status": "failed",
+				"error":  map[string]any{"code": "upstream_error", "message": message},
+			},
+		})
+		if err == nil {
+			_, _ = io.WriteString(w, "event: response.failed\ndata: "+string(payload)+"\n\n")
+		}
+		return
+	}
+	payload, err := json.Marshal(map[string]any{
+		"error": map[string]any{"message": message, "type": "upstream_error", "code": "upstream_error"},
+	})
+	if err != nil {
+		return
+	}
+	_, _ = io.WriteString(w, "data: "+string(payload)+"\n\ndata: [DONE]\n\n")
+}
 func saveAIProxyLog(context aiLogContext, status int, responseBody string, errorMessage string) {
 	if context.StartedAt.IsZero() {
 		context.StartedAt = time.Now()

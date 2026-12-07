@@ -109,7 +109,15 @@ func bridgeResponsesToChatCompletions(
 	createdAt := time.Now().Unix()
 
 	if wantStream {
-		tail := streamChatToResponses(w, upstream.Body, modelName, responseID, createdAt)
+		tail, failure := streamChatToResponses(w, upstream.Body, modelName, responseID, createdAt)
+		if failure != "" {
+			// 上游中途限流：已告诉客户端 response.failed，这里退费并按失败记录。
+			if refund != nil {
+				refund()
+			}
+			saveAIProxyLog(logContext, http.StatusServiceUnavailable, "[responses bridged via chat completions]", failure)
+			return true
+		}
 		if tokenBilling {
 			settleTokenBilling(ctx, tail, user.ID, modelName, "/responses", credits)
 		}
@@ -390,7 +398,8 @@ func chatCompletionToResponsesObject(raw []byte, modelName, responseID string, c
 }
 
 // streamChatToResponses 把上游 Chat Completions 的 SSE 转换成 Responses SSE 事件流。
-func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, responseID string, createdAt int64) []byte {
+// 返回值分别是上游原始片段与失败文案（为空表示正常结束）。
+func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, responseID string, createdAt int64) ([]byte, string) {
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -441,6 +450,7 @@ func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, res
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
+	upstreamFailure := ""
 	handleChunk := func(line string) bool {
 		if !strings.HasPrefix(line, "data:") {
 			return true
@@ -459,6 +469,14 @@ func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, res
 		var chunk map[string]any
 		if json.Unmarshal([]byte(payload), &chunk) != nil {
 			return true
+		}
+		// 上游繁忙时可能先给 200 的流、再塞一条 error 事件，这里转成 response.failed。
+		if raw, ok := chunk["error"]; ok && raw != nil {
+			upstreamFailure = service.UpstreamRateLimitReason(payload)
+			if upstreamFailure == "" {
+				upstreamFailure = "AI 接口请求失败"
+			}
+			return false
 		}
 		choices, _ := chunk["choices"].([]any)
 		if len(choices) == 0 {
@@ -543,6 +561,17 @@ func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, res
 		}
 	}
 
+	if upstreamFailure != "" {
+		send("response.failed", map[string]any{
+			"response": map[string]any{
+				"id": responseID, "object": "response", "created_at": createdAt, "model": modelName,
+				"status": "failed", "output": []any{},
+				"error": map[string]any{"code": "upstream_error", "message": upstreamFailure},
+			},
+		})
+		return []byte(rawTail.String()), upstreamFailure
+	}
+
 	output := make([]any, 0, 1+len(toolOrder))
 	if messageStarted {
 		full := textBuf.String()
@@ -586,5 +615,5 @@ func streamChatToResponses(w http.ResponseWriter, body io.Reader, modelName, res
 			"usage": map[string]any{"input_tokens": prompt, "output_tokens": completion, "total_tokens": prompt + completion},
 		},
 	})
-	return []byte(rawTail.String())
+	return []byte(rawTail.String()), ""
 }

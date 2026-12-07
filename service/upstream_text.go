@@ -41,6 +41,11 @@ func RedactUpstreamText(value string) string {
 	return upstreamIPPattern.ReplaceAllString(value, upstreamRedactedPlaceholder)
 }
 
+// UpstreamRateLimitText 返回上游繁忙/限流的统一对外文案。
+func UpstreamRateLimitText() string {
+	return upstreamRateLimitText
+}
+
 // UpstreamRateLimitReason 判断上游报错是否属于繁忙/限流，是则统一成「上游限流」。
 func UpstreamRateLimitReason(value string) string {
 	lower := strings.ToLower(value)

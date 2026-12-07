@@ -80,7 +80,10 @@ func TestStreamChatToResponses(t *testing.T) {
 		"data: [DONE]",
 	}, "\n\n")
 	rec := httptest.NewRecorder()
-	tail := streamChatToResponses(rec, strings.NewReader(sse), "m", "resp_1", 100)
+	tail, failure := streamChatToResponses(rec, strings.NewReader(sse), "m", "resp_1", 100)
+	if failure != "" {
+		t.Fatalf("unexpected failure: %s", failure)
+	}
 	body := rec.Body.String()
 	if !strings.Contains(body, "event: response.created") || !strings.Contains(body, "event: response.completed") {
 		t.Fatalf("missing lifecycle events:\n%s", body)
