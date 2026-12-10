@@ -95,7 +95,7 @@ func ListAdminAPIKeys(q model.Query) ([]model.AdminAPIKey, int64, error) {
 		return nil, 0, err
 	}
 	items := []model.AdminAPIKey{}
-	err = tx.Select("api_keys.id AS id, api_keys.user_id AS user_id, users.username AS username, COALESCE(NULLIF(users.display_name, ''), users.username) AS user_display_name, api_keys.name AS name, api_keys.prefix AS prefix, api_keys.calling_group AS calling_group, api_keys.active AS active, api_keys.expires_at AS expires_at, api_keys.created_at AS created_at, api_keys.last_used_at AS last_used_at").
+	err = tx.Select("api_keys.id AS id, api_keys.user_id AS user_id, users.username AS username, COALESCE(NULLIF(users.display_name, ''), users.username) AS user_display_name, api_keys.name AS name, api_keys.prefix AS prefix, api_keys.calling_group AS calling_group, api_keys.active AS active, api_keys.expires_at AS expires_at, api_keys.quota_limit AS quota_limit, api_keys.quota_used AS quota_used, api_keys.created_at AS created_at, api_keys.last_used_at AS last_used_at").
 		Order("api_keys.created_at desc, api_keys.id desc").Offset(q.Offset()).Limit(q.PageSize).Scan(&items).Error
 	return items, total, err
 }
@@ -108,7 +108,7 @@ func GetAdminAPIKey(id string) (model.AdminAPIKey, bool, error) {
 	}
 	var item model.AdminAPIKey
 	err = db.Table("api_keys").Joins("LEFT JOIN users ON users.id = api_keys.user_id").
-		Select("api_keys.id AS id, api_keys.user_id AS user_id, users.username AS username, COALESCE(NULLIF(users.display_name, ''), users.username) AS user_display_name, api_keys.name AS name, api_keys.prefix AS prefix, api_keys.calling_group AS calling_group, api_keys.active AS active, api_keys.expires_at AS expires_at, api_keys.created_at AS created_at, api_keys.last_used_at AS last_used_at").
+		Select("api_keys.id AS id, api_keys.user_id AS user_id, users.username AS username, COALESCE(NULLIF(users.display_name, ''), users.username) AS user_display_name, api_keys.name AS name, api_keys.prefix AS prefix, api_keys.calling_group AS calling_group, api_keys.active AS active, api_keys.expires_at AS expires_at, api_keys.quota_limit AS quota_limit, api_keys.quota_used AS quota_used, api_keys.created_at AS created_at, api_keys.last_used_at AS last_used_at").
 		Where("api_keys.id = ?", id).Limit(1).Scan(&item).Error
 	if err != nil {
 		return model.AdminAPIKey{}, false, err

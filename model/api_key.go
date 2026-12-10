@@ -35,8 +35,10 @@ type AdminAPIKey struct {
 	Prefix          string `json:"prefix" gorm:"column:prefix"`
 	Group           string `json:"group" gorm:"column:calling_group"`
 	Active          bool   `json:"active" gorm:"column:active"`
-	ExpiresAt       string `json:"expiresAt" gorm:"column:expires_at"`
-	CreatedAt       string `json:"createdAt" gorm:"column:created_at"`
+	ExpiresAt       string  `json:"expiresAt" gorm:"column:expires_at"`
+	QuotaLimit      float64 `json:"quotaLimit" gorm:"column:quota_limit"`
+	QuotaUsed       float64 `json:"quotaUsed" gorm:"column:quota_used"`
+	CreatedAt       string  `json:"createdAt" gorm:"column:created_at"`
 	LastUsedAt      string `json:"lastUsedAt" gorm:"column:last_used_at"`
 	Expired         bool   `json:"expired" gorm:"-"`
 }

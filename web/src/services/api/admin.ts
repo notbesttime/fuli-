@@ -106,6 +106,8 @@ export type AdminAPIKey = {
     group: string;
     active: boolean;
     expiresAt: string;
+    quotaLimit: number;
+    quotaUsed: number;
     createdAt: string;
     lastUsedAt: string;
     expired: boolean;

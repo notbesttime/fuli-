@@ -2,7 +2,7 @@
 
 import { CheckCircleOutlined, DeleteOutlined, EditOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
-import { Button, Card, Col, Flex, Form, Input, Modal, Popconfirm, Row, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { Button, Card, Col, Flex, Form, Input, Modal, Popconfirm, Progress, Row, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 
@@ -18,6 +18,8 @@ const statusFilterOptions = [
 ];
 
 type APIKeyFormValues = { name: string; group: string; expiresAt: string; active: boolean };
+
+const formatQuota = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 
 export default function AdminAPIKeysPage() {
     const { items, keyword, filters, page, pageSize, total, isLoading, search, setFilter, changePage, changePageSize, resetFilters, refresh, saveKey, setActive, deleteKey } = useAdminAPIKeys();
@@ -76,6 +78,26 @@ export default function AdminAPIKeysPage() {
             dataIndex: "group",
             width: 110,
             render: (_, item) => <Tag color="blue">{groupOptions.find((option) => option.value === (item.group || "default"))?.label || item.group || "默认分组"}</Tag>,
+        },
+        {
+            title: "额度",
+            dataIndex: "quotaLimit",
+            width: 180,
+            render: (_, item) => {
+                const limit = Number(item.quotaLimit) || 0;
+                if (limit <= 0) return <Tag>无限制</Tag>;
+                const used = Math.max(0, Number(item.quotaUsed) || 0);
+                const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
+                const strokeColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
+                return (
+                    <Flex vertical gap={2} style={{ minWidth: 150 }}>
+                        <Typography.Text type={percent >= 90 ? "danger" : undefined} style={{ fontSize: 12 }}>
+                            已用 {formatQuota(used)} / {formatQuota(limit)}
+                        </Typography.Text>
+                        <Progress percent={percent} showInfo={false} size="small" strokeColor={strokeColor} />
+                    </Flex>
+                );
+            },
         },
         {
             title: "状态",

@@ -250,7 +250,14 @@ export default function DashboardPage() {
                                                         <Tag>{item.smartRoute ? (locale === "zh-CN" ? "智能路由" : "Smart route") : (item.groups?.length ? item.groups.join(" → ") : item.group)}</Tag>
                                                         <Tag color="blue">{item.provider === "anthropic" ? "Anthropic" : item.provider === "other" ? "其他" : "OpenAI"}</Tag>
                                                         <span>{item.expiresAt ? `有效期至 ${new Date(item.expiresAt).toLocaleString(locale)}` : "永久有效"}</span>
-                                                        <span>{item.quotaLimit && item.quotaLimit > 0 ? `额度 ${formatCredits(item.quotaUsed || 0)} / ${formatCredits(item.quotaLimit)}` : "无限额度"}</span>
+                                                        {(() => {
+                                                            const limit = Number(item.quotaLimit) || 0;
+                                                            if (limit <= 0) return <span>无限制额度</span>;
+                                                            const used = Math.max(0, Number(item.quotaUsed) || 0);
+                                                            const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
+                                                            const barColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
+                                                            return <span className={cn("inline-flex items-center gap-1.5", percent >= 90 && "text-red-600")}>已用 {formatCredits(used)} / {formatCredits(limit)}<span className="h-1 w-14 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} /></span></span>;
+                                                        })()}
                                                         {item.allowedModels?.length ? <span>模型限制 {item.allowedModels.length} 个</span> : null}
                                                         {item.allowedIPs?.length ? <span>IP 白名单 {item.allowedIPs.length} 条</span> : null}
                                                         <span>{new Date(item.createdAt).toLocaleString(locale)}</span>
