@@ -271,6 +271,32 @@ export default function AdminUsersPage() {
                                 </Card>
                             </Col>
                         </Row>
+                        <Card size="small" title={`套餐（生效 ${detail.packages?.activeCount || 0}）`}>
+                            {(detail.packages?.items || []).length ? (
+                                <Flex vertical gap={10}>
+                                    {(detail.packages?.items || []).map((pkg) => (
+                                        <div key={pkg.id} style={{ border: "1px solid rgba(128,128,128,0.25)", borderRadius: 8, padding: "8px 10px" }}>
+                                            <Flex justify="space-between" align="center">
+                                                <Space size={6} wrap={false}>
+                                                    <Typography.Text strong>{pkg.planName}</Typography.Text>
+                                                    <Tag color={pkg.expired ? "default" : "success"}>{pkg.expired ? "已过期" : "生效中"}</Tag>
+                                                </Space>
+                                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>{pkg.group}</Typography.Text>
+                                            </Flex>
+                                            <Typography.Text type="secondary" style={{ fontSize: 12, display: "block", marginTop: 4 }}>
+                                                {dayjs(pkg.startedAt).format("YYYY-MM-DD")} ~ {dayjs(pkg.expiresAt).format("YYYY-MM-DD")}
+                                            </Typography.Text>
+                                            <Typography.Text style={{ fontSize: 12, display: "block", marginTop: 2 }}>
+                                                本周期 {pkg.periodCredits} · 已用 {pkg.periodUsed} · 剩余 {pkg.periodLeft}（{dayjs(pkg.periodStart).format("MM-DD")} ~ {dayjs(pkg.periodEnd).format("MM-DD")}）
+                                            </Typography.Text>
+                                            <Typography.Text type="secondary" style={{ fontSize: 11, display: "block", marginTop: 2 }}>
+                                                累计额度 {pkg.totalCredits} · 累计已用 {pkg.totalUsed}
+                                            </Typography.Text>
+                                        </div>
+                                    ))}
+                                </Flex>
+                            ) : <Typography.Text type="secondary">暂无套餐</Typography.Text>}
+                        </Card>
                     </Flex>
                 ) : (
                     <Typography.Text type="secondary">加载中…</Typography.Text>

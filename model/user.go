@@ -57,6 +57,7 @@ type UserDetail struct {
 	Summary           UserCreditLogSummary `json:"summary"`
 	APIKeyCount       int                  `json:"apiKeyCount"`
 	ActiveAPIKeyCount int                  `json:"activeApiKeyCount"`
+	Packages          UserPackageList       `json:"packages"`
 }
 
 // AuthUser 用户公开信息。

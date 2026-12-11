@@ -672,7 +672,11 @@ func GetUserDetail(id string) (model.UserDetail, error) {
 			active++
 		}
 	}
-	return model.UserDetail{User: user, Summary: summary, APIKeyCount: len(keys), ActiveAPIKeyCount: active}, nil
+	packages, err := ListUserPackages(id)
+	if err != nil {
+		return model.UserDetail{}, err
+	}
+	return model.UserDetail{User: user, Summary: summary, APIKeyCount: len(keys), ActiveAPIKeyCount: active, Packages: packages}, nil
 }
 
 // SetUserStatus 快速启用或禁用用户（对齐 New API 的 enable/disable 动作）。

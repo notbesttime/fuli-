@@ -65,11 +65,34 @@ export type AdminUserQuery = {
     pageSize?: number;
 };
 
+export type AdminPackageView = {
+    id: string;
+    planKey: string;
+    planName: string;
+    group: string;
+    startedAt: string;
+    expiresAt: string;
+    expired: boolean;
+    periodStart: string;
+    periodEnd: string;
+    periodCredits: number;
+    periodUsed: number;
+    periodLeft: number;
+    totalCredits: number;
+    totalUsed: number;
+};
+
 export type AdminUserDetail = {
     user: AdminUser;
     summary: { totalSpent: number; billedRequests: number };
     apiKeyCount: number;
     activeApiKeyCount: number;
+    packages: {
+        items: AdminPackageView[];
+        weekUsed: number;
+        monthUsed: number;
+        activeCount: number;
+    };
 };
 
 export async function fetchAdminUsers(token: string, query: AdminUserQuery = {}) {
