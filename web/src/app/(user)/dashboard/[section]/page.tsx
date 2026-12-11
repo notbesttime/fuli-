@@ -10,6 +10,10 @@ import { SummaryCards } from "../components/summary-cards";
 import { doneNavigationProgress, startNavigationProgress } from "@/components/layout/navigation-progress";
 import { AnalyticsCharts } from "../components/analytics-charts";
 import { AnnouncementsPanel } from "../components/announcements-panel";
+import { RechargePanel } from "@/components/recharge/recharge-modal";
+import { BillingPreferences } from "@/components/profile/billing-preferences";
+import { PackagePlans } from "@/components/profile/package-plans";
+import { ProfileSummary } from "@/components/profile/profile-summary";
 
 import { CreditSymbol } from "@/constant/credits";
 import { useCopyText } from "@/hooks/use-copy-text";
@@ -28,7 +32,7 @@ const modelFromExtra = (extra: string) => {
     catch { return ""; }
 };
 
-type SectionId = "overview" | "analytics" | "api-keys" | "usage-logs" | "audit-logs";
+type SectionId = "overview" | "analytics" | "api-keys" | "usage-logs" | "audit-logs" | "credits" | "profile";
 
 
 export default function DashboardPage() {
@@ -106,6 +110,8 @@ export default function DashboardPage() {
         { id: "api-keys" as const, label: t("dashboard.apiKeys"), icon: KeyRound, available: true },
         { id: "usage-logs" as const, label: t("dashboard.usageLogs"), icon: ScrollText, available: true },
         { id: "audit-logs" as const, label: t("dashboard.auditLogs"), icon: ShieldCheck, available: true },
+        { id: "credits" as const, label: t("nav.credits"), icon: Wallet, available: true },
+        { id: "profile" as const, label: t("nav.profile"), icon: UserRound, available: true },
     ];
 
     const current = sections.find((item) => item.id === active);
@@ -151,12 +157,20 @@ export default function DashboardPage() {
 
     async function deleteKey(id: string) {
         if (!accessToken || revokingId) return;
+        const target = keys.find((item) => item.id === id);
+        const wasActive = target?.active !== false;
         setRevokingId(id);
         setKeysError("");
         try {
+            // 启用中 → 停用；已停用 → 物理删除（后端按状态分流）。
             await revokeApiKey(accessToken, id);
-            setKeys((list) => list.filter((item) => item.id !== id));
-            message.success(locale === "zh-CN" ? "密钥已撤销" : "API key revoked");
+            if (wasActive) {
+                setKeys((list) => list.map((item) => (item.id === id ? { ...item, active: false } : item)));
+                message.success(locale === "zh-CN" ? "密钥已撤销" : "API key revoked");
+            } else {
+                setKeys((list) => list.filter((item) => item.id !== id));
+                message.success(locale === "zh-CN" ? "密钥已删除" : "API key deleted");
+            }
         } catch (reason) {
             setKeysError(reason instanceof Error ? reason.message : "撤销 API 密钥失败");
         } finally {
@@ -190,20 +204,6 @@ export default function DashboardPage() {
                                 <span className="whitespace-nowrap">{label}</span>
                             </Link>
                         ))}
-                        <Link
-                            href="/credits"
-                            className="flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm text-stone-600 transition hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
-                        >
-                            <Wallet className="size-4 shrink-0" />
-                            <span className="whitespace-nowrap">{t("nav.credits")}</span>
-                        </Link>
-                        <Link
-                            href="/profile"
-                            className="flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm text-stone-600 transition hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
-                        >
-                            <UserRound className="size-4 shrink-0" />
-                            <span className="whitespace-nowrap">{t("nav.profile")}</span>
-                        </Link>
                     </nav>
                     <div className="min-w-0 flex-1">
                         {active === "overview" ? (
@@ -233,6 +233,19 @@ export default function DashboardPage() {
                             </section>
                         ) : null}
                         {active === "analytics" ? <AnalyticsCharts data={data} loading={loading} /> : null}
+                        {active === "credits" ? (
+                            <section aria-label={t("nav.credits")} className="space-y-6">
+                                <RechargePanel />
+                                <BillingPreferences />
+                            </section>
+                        ) : null}
+                        {active === "profile" ? (
+                            <section aria-label={t("nav.profile")} className="space-y-6">
+                                <ProfileSummary />
+                                <PackagePlans />
+                                <BillingPreferences />
+                            </section>
+                        ) : null}
                         {active === "api-keys" ? (
                             <section aria-label={t("dashboard.apiKeys")}>
                                 {keysError ? <Alert className="mb-4" type="error" showIcon title={keysError} action={<Button size="small" onClick={() => void loadKeys()}>{t("wallet.retry")}</Button>} /> : null}
@@ -256,7 +269,8 @@ export default function DashboardPage() {
                                                             const used = Math.max(0, Number(item.quotaUsed) || 0);
                                                             const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
                                                             const barColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
-                                                            return <span className={cn("inline-flex items-center gap-1.5", percent >= 90 && "text-red-600")}>已用 {formatCredits(used)} / {formatCredits(limit)}<span className="h-1 w-14 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} /></span></span>;
+                                                            const left = Math.max(0, limit - used);
+                                                            return <span className={cn("inline-flex items-center gap-1.5", percent >= 90 && "text-red-600")}>剩余 {formatCredits(left)} / {formatCredits(limit)}<span className="h-1 w-14 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} /></span></span>;
                                                         })()}
                                                         {item.allowedModels?.length ? <span>模型限制 {item.allowedModels.length} 个</span> : null}
                                                         {item.allowedIPs?.length ? <span>IP 白名单 {item.allowedIPs.length} 条</span> : null}
@@ -264,7 +278,7 @@ export default function DashboardPage() {
                                                         {item.lastUsedAt ? <span>{locale === "zh-CN" ? "最近使用" : "Last used"}: {new Date(item.lastUsedAt).toLocaleString(locale)}</span> : null}
                                                     </div>
                                                 </div>
-                                                {item.active ? <Popconfirm title={locale === "zh-CN" ? "确定撤销此密钥？撤销后无法恢复。" : "Revoke this key? This cannot be undone."} okText={locale === "zh-CN" ? "撤销" : "Revoke"} cancelText={locale === "zh-CN" ? "取消" : "Cancel"} okButtonProps={{ danger: true, loading: revokingId === item.id }} onConfirm={() => deleteKey(item.id)}><Button size="small" danger icon={<Trash2 size={13} />} disabled={!!revokingId}>{t("dashboard.apiKeyDelete")}</Button></Popconfirm> : null}
+                                                <Popconfirm title={item.active ? (locale === "zh-CN" ? "确定撤销此密钥？撤销后无法恢复。" : "Revoke this key? This cannot be undone.") : (locale === "zh-CN" ? "确定删除此密钥？删除后不可恢复。" : "Delete this key? This cannot be undone.")} okText={item.active ? (locale === "zh-CN" ? "撤销" : "Revoke") : (locale === "zh-CN" ? "删除" : "Delete")} cancelText={locale === "zh-CN" ? "取消" : "Cancel"} okButtonProps={{ danger: true, loading: revokingId === item.id }} onConfirm={() => deleteKey(item.id)}><Button size="small" danger icon={<Trash2 size={13} />} disabled={!!revokingId}>{item.active ? t("dashboard.apiKeyDelete") : (locale === "zh-CN" ? "删除" : "Delete")}</Button></Popconfirm>
                                             </div>
                                         ))}
                                     </div>

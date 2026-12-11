@@ -69,6 +69,19 @@ func RevokeUserAPIKey(id, userID string) (bool, error) {
 	return true, db.Model(&key).Update("active", false).Error
 }
 
+// DeleteRevokedUserAPIKey 物理删除已停用的密钥；仅停用状态可删，启用中的密钥返回 false。
+func DeleteRevokedUserAPIKey(id, userID string) (bool, error) {
+	db, err := DB()
+	if err != nil {
+		return false, err
+	}
+	result := db.Where("id = ? AND user_id = ? AND active = ?", id, userID, false).Delete(&model.APIKey{})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // ListAdminAPIKeys 后台分页查询全站 API Key，联表带出用户名，不返回密钥哈希。
 func ListAdminAPIKeys(q model.Query) ([]model.AdminAPIKey, int64, error) {
 	db, err := DB()

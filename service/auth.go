@@ -471,6 +471,51 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 		}
 	}
 	timestamp := now()
+	// 套餐优先：仅限套餐绑定分组，且当前周期剩余额度足够；否则回落到钱包扣费。
+	if period, ok := activePackagePeriod(userID, billing.Group, credits); ok {
+		charged, chargeErr := repository.ConsumePackagePeriod(period.ID, credits, timestamp)
+		if chargeErr == nil && charged {
+			billing.PackagePeriodID = period.ID
+			extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID, "packagePeriodId": period.ID})
+			_, logErr := repository.SaveCreditLog(model.CreditLog{
+				ID:        newID("credit"),
+				UserID:    userID,
+				Type:      model.CreditLogTypePackageConsume,
+				Amount:    -credits,
+				Remark:    "套餐调用 " + modelName,
+				Extra:     string(extra),
+				CreatedAt: timestamp,
+			})
+			usageID := newID("pkgu")
+			usageErr := repository.InsertPackageUsage(model.UserPackageUsage{
+				ID:        usageID,
+				UserID:    userID,
+				PeriodID:  period.ID,
+				Model:     modelName,
+				Path:      path,
+				Group:     billing.Group,
+				Credits:   credits,
+				CreatedAt: timestamp,
+			})
+			if logErr == nil && usageErr == nil {
+				if workflowTask != nil {
+					if err := repository.InsertWorkflowTask(workflowTask); err != nil {
+						_ = repository.RefundPackagePeriod(period.ID, credits)
+						_ = repository.MarkPackageUsageRefunded(usageID)
+						if quotaReserved {
+							_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+						}
+						return err
+					}
+				}
+				if billing.APIKeyID != "" {
+					_ = repository.AddAPIKeyQuotaUsage(billing.APIKeyID, credits)
+				}
+				return nil
+			}
+			_ = repository.RefundPackagePeriod(period.ID, credits)
+		}
+	}
 	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID})
 	_, ok, err := repository.ConsumeUserCredits(userID, credits, timestamp, model.CreditLog{
 		ID:        newID("credit"),
@@ -507,6 +552,30 @@ func RefundUserCredits(userID string, modelName string, credits float64, path st
 	credits = normalizeBillingCredits(credits)
 	if credits <= 0 {
 		return nil
+	}
+	// 套餐扣费只还回套餐周期，绝不能退进钱包（否则套餐额度会变成钱包余额）。
+	if usage, found, usageErr := repository.LatestUnrefundedPackageUsage(userID, modelName, credits); usageErr == nil && found {
+		if err := repository.RefundPackagePeriod(usage.PeriodID, usage.Credits); err != nil {
+			return err
+		}
+		_ = repository.MarkPackageUsageRefunded(usage.ID)
+		if billing.APIKeyID != "" {
+			_ = repository.AddAPIKeyQuotaUsage(billing.APIKeyID, -usage.Credits)
+		}
+		if sharedQuota, _ := modelGroupSharedQuota(billing.Group); sharedQuota > 0 {
+			_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+		}
+		extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "packagePeriodId": usage.PeriodID})
+		_, err := repository.SaveCreditLog(model.CreditLog{
+			ID:        newID("credit"),
+			UserID:    userID,
+			Type:      model.CreditLogTypeAIRefund,
+			Amount:    usage.Credits,
+			Remark:    "套餐调用失败返还 " + modelName,
+			Extra:     string(extra),
+			CreatedAt: now(),
+		})
+		return err
 	}
 	user, ok, err := repository.RefundUserCredits(userID, credits, now())
 	if err != nil {

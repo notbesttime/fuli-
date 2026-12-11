@@ -50,9 +50,11 @@ func RevokeUserAPIKey(w http.ResponseWriter, r *http.Request, id string) {
 		FailWithStatus(w, http.StatusUnauthorized, "未登录或权限不足")
 		return
 	}
-	if err := service.RevokeAPIKey(id, user.ID); err != nil {
+	// 启用中 → 停用；已停用 → 物理删除，避免列表堆积。
+	action, err := service.RemoveAPIKey(id, user.ID)
+	if err != nil {
 		FailError(w, err)
 		return
 	}
-	OK(w, map[string]bool{"revoked": true})
+	OK(w, map[string]string{"action": action})
 }

@@ -15,6 +15,7 @@ type APIKey struct {
 	FallbackGroups string  `json:"-" gorm:"column:calling_group_fallbacks;type:text"` // 有序兜底分组 JSON 数组
 	Provider      string  `json:"-" gorm:"size:32"`
 	SmartRoute    bool    `json:"-" gorm:"not null;default:false"`
+	PackageKey    bool    `json:"-" gorm:"column:package_key;not null;default:false"`
 	Active        bool    `json:"-" gorm:"not null;default:true"`
 	ExpiresAt     string  `json:"-" gorm:"size:64"`
 	QuotaLimit    float64 `json:"-" gorm:"type:decimal(20,6);not null;default:0"`
@@ -56,6 +57,7 @@ type APIKeySummary struct {
 	Groups        []string `json:"groups,omitempty"`
 	Provider      string   `json:"provider"`
 	SmartRoute    bool     `json:"smartRoute"`
+	PackageKey    bool     `json:"packageKey"`
 	Active        bool     `json:"active"`
 	ExpiresAt     string   `json:"expiresAt,omitempty"`
 	QuotaLimit    float64  `json:"quotaLimit"`
@@ -74,6 +76,7 @@ type APIKeyCreated struct {
 	Groups        []string        `json:"groups,omitempty"`
 	Provider      string          `json:"provider"`
 	SmartRoute    bool            `json:"smartRoute"`
+	PackageKey    bool            `json:"packageKey"`
 	ExpiresAt     string          `json:"expiresAt,omitempty"`
 	QuotaLimit    float64         `json:"quotaLimit"`
 	AllowedModels []string        `json:"allowedModels,omitempty"`
@@ -85,7 +88,7 @@ type APIKeyCreated struct {
 func (key APIKey) Summary() APIKeySummary {
 	return APIKeySummary{
 		ID: key.ID, Name: key.Name, Prefix: key.Prefix, Group: key.Group,
-		Groups: APIKeyGroupList(key.Group, key.FallbackGroups), Provider: key.Provider, SmartRoute: key.SmartRoute, Active: key.Active,
+		Groups: APIKeyGroupList(key.Group, key.FallbackGroups), Provider: key.Provider, SmartRoute: key.SmartRoute, PackageKey: key.PackageKey, Active: key.Active,
 		ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit, QuotaUsed: key.QuotaUsed,
 		AllowedModels: apiKeyJSONList(key.AllowedModels), AllowedIPs: apiKeyJSONList(key.AllowedIPs),
 		CreatedAt: key.CreatedAt, LastUsedAt: key.LastUsedAt,

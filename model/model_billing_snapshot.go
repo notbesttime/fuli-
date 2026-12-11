@@ -10,4 +10,5 @@ type ModelBillingSnapshot struct {
 	BillingMode  string  `json:"billingMode,omitempty"`
 	HasUsageCost bool    `json:"hasUsageCost,omitempty"`
 	APIKeyID     string  `json:"apiKeyId,omitempty"`
+	PackagePeriodID string `json:"packagePeriodId,omitempty"`
 }

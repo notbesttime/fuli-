@@ -102,6 +102,9 @@ func DB() (*gorm.DB, error) {
 			&model.APIKey{},
 			&model.ModelGroupUsage{},
 			&model.ModelMetricEvent{},
+			&model.UserPackage{},
+			&model.UserPackagePeriod{},
+			&model.UserPackageUsage{},
 		)
 	})
 	return db, dbErr

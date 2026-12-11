@@ -110,6 +110,8 @@ const (
 	CreditLogTypeAIConsume   CreditLogType = "ai_consume"
 	CreditLogTypeAIRefund    CreditLogType = "ai_refund"
 	CreditLogTypeRegister    CreditLogType = "register"
+	CreditLogTypePackagePurchase CreditLogType = "package_purchase"
+	CreditLogTypePackageConsume  CreditLogType = "package_consume"
 )
 
 // CreditLog 用户算力点变更流水。

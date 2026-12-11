@@ -5,6 +5,7 @@ import { App, Avatar, Skeleton } from "antd";
 import { CircleUserRound, CreditCard, Mail, UserRound } from "lucide-react";
 
 import { BillingPreferences } from "@/components/profile/billing-preferences";
+import { PackagePlans } from "@/components/profile/package-plans";
 import { consoleText } from "@/lib/console-locale";
 import { fetchCreditOverview, type CreditOverview } from "@/services/api/credits";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
@@ -53,6 +54,7 @@ export default function ProfilePage() {
                     </div>
                 </section>
                 <BillingPreferences />
+                <div className="mt-8"><PackagePlans /></div>
             </div>
         </main>
     );

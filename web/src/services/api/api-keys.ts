@@ -8,6 +8,7 @@ export type ApiKeySummary = {
     groups?: string[];
     provider?: string;
     smartRoute?: boolean;
+    packageKey?: boolean;
     active: boolean;
     expiresAt?: string;
     quotaLimit?: number;
@@ -30,6 +31,7 @@ export type CreatedApiKey = {
     smartRoute?: boolean;
     expiresAt?: string;
     quotaLimit?: number;
+    packageKey?: boolean;
     allowedModels?: string[];
     allowedIPs?: string[];
     createdAt: string;
@@ -38,13 +40,14 @@ export type CreatedApiKey = {
 
 export type CreateApiKeyInput = {
     name: string;
-    group: string;
+    group?: string;
     groups?: string[];
     provider?: string;
     smartRoute?: boolean;
     expiresAt?: string;
     quantity?: number;
     quotaLimit?: number;
+    packageKey?: boolean;
     allowedModels?: string[];
     allowedIPs?: string[];
 };

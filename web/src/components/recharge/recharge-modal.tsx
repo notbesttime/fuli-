@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Alert, App, Button, Empty, Form, Input, Space, Table, Tabs, Typography, theme } from "antd";
+import { Alert, App, Button, Empty, Form, Input, Modal, Space, Table, Tabs, Typography, theme } from "antd";
 import { Check, Copy, ExternalLink, Flame, RefreshCw } from "lucide-react";
 import dayjs from "dayjs";
 
@@ -14,6 +14,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { consoleText } from "@/lib/console-locale";
 import { useUserStore } from "@/stores/use-user-store";
+import { PackagePlans } from "@/components/profile/package-plans";
 import styles from "./recharge.module.css";
 
 const formatNumber = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 4 });
@@ -34,6 +35,8 @@ export function RechargePanel() {
     const recharge = useMemo(() => normalizeRechargeSetting(publicSettings?.recharge), [publicSettings?.recharge]);
     const rate = Number(publicSettings?.modelChannel.pricing?.creditRate);
     const [tab, setTab] = useState("shop");
+    const [showTiers, setShowTiers] = useState(false);
+    const [packageOpen, setPackageOpen] = useState(false);
     const [selectedTier, setSelectedTier] = useState<RechargeTier | null>(null);
     const tierGroupName = useId();
     const [redeeming, setRedeeming] = useState(false);
@@ -150,7 +153,13 @@ export function RechargePanel() {
                                 "--recharge-hot-bg": token.colorWarningBg,
                             } as CSSProperties}>
                                 {recharge.notice ? <Alert type="info" showIcon title={recharge.notice} /> : null}
-                                <fieldset className={styles.tierFieldset} disabled={!recharge.enabled}>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button type="primary" disabled={!recharge.enabled} onClick={() => setShowTiers((value) => !value)}>
+                                        {locale === "zh-CN" ? (showTiers ? "收起赞助档位" : "选择赞助档位") : (showTiers ? "Hide sponsorship tiers" : "Choose a sponsorship tier")}
+                                    </Button>
+                                    <Button onClick={() => setPackageOpen(true)}>{locale === "zh-CN" ? "选择套餐" : "Choose a plan"}</Button>
+                                </div>
+                                {showTiers ? <fieldset className={styles.tierFieldset} disabled={!recharge.enabled}>
                                     <legend className={styles.tierLegend}>{locale === "zh-CN" ? "选择赞助档位" : "Choose a sponsorship tier"}</legend>
                                     {recharge.tiers.length ? <div className={styles.tierGrid}>
                                         {recharge.tiers.map((tier, index) => {
@@ -181,7 +190,7 @@ export function RechargePanel() {
                                             );
                                         })}
                                     </div> : <Empty description={locale === "zh-CN" ? "暂无可选赞助档位，请联系管理员" : "No top-up tiers are available. Contact an administrator."} />}
-                                </fieldset>
+                                </fieldset> : null}
                                 <Typography.Paragraph type="secondary" className="mb-0! text-xs">
                                     {locale === "zh-CN" ? "金额与预计算力按当前配置显示，实际结算价格以商品页面为准；购买后请在「兑换码」中兑换。" : "Amounts and estimated credits reflect the current configuration. The product page shows the final price; redeem your code here after purchase."}
                                 </Typography.Paragraph>
@@ -308,6 +317,9 @@ export function RechargePanel() {
                     },
                 ]}
             />
+            <Modal title="选择套餐" open={packageOpen} onCancel={() => setPackageOpen(false)} footer={null} width={640} destroyOnHidden>
+                <PackagePlans embedded />
+            </Modal>
         </div>
     );
 }

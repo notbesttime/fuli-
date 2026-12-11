@@ -42,6 +42,7 @@ type CreateAPIKeyInput struct {
 	QuotaLimit    float64  `json:"quotaLimit"`
 	AllowedModels []string `json:"allowedModels"`
 	AllowedIPs    []string `json:"allowedIPs"`
+	PackageKey    bool     `json:"packageKey"` // 套餐独立密钥：只能调用套餐绑定分组
 }
 
 func CreateAPIKey(userID, name, group string) (model.APIKeyCreated, error) {
@@ -74,6 +75,14 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 	}
 	if input.SmartRoute {
 		group = "auto"
+	}
+	// 套餐独立密钥强制锁定套餐分组，不允许智能路由或其他分组。
+	if input.PackageKey {
+		if input.SmartRoute {
+			return model.APIKeyCreated{}, safeMessageError{message: "套餐密钥不支持智能路由"}
+		}
+		group = model.PackageGroup
+		input.Groups = nil
 	}
 	if group == "" {
 		return model.APIKeyCreated{}, safeMessageError{message: "请选择调用分组"}
@@ -143,7 +152,7 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 		createdAt := now()
 		key := model.APIKey{
 			ID: newID("apikey"), UserID: userID, Name: keyName, KeyHash: hashAPIKeySecret(secret), Prefix: secret[:12],
-			Group: group, FallbackGroups: string(fallbackJSON), Provider: provider, SmartRoute: input.SmartRoute, Active: true, ExpiresAt: expiresAt,
+			Group: group, FallbackGroups: string(fallbackJSON), Provider: provider, SmartRoute: input.SmartRoute, PackageKey: input.PackageKey, Active: true, ExpiresAt: expiresAt,
 			QuotaLimit: input.QuotaLimit, AllowedModels: string(modelsJSON), AllowedIPs: string(ipsJSON), CreatedAt: createdAt,
 		}
 		if err := repository.CreateAPIKey(key); err != nil {
@@ -152,7 +161,7 @@ func CreateAPIKeys(userID string, input CreateAPIKeyInput) (model.APIKeyCreated,
 		items = append(items, model.APIKeyCreated{
 			ID: key.ID, Name: key.Name, Secret: secret, Group: key.Group,
 			Groups: model.APIKeyGroupList(key.Group, key.FallbackGroups), Provider: key.Provider,
-			SmartRoute: key.SmartRoute, ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit,
+			SmartRoute: key.SmartRoute, PackageKey: key.PackageKey, ExpiresAt: key.ExpiresAt, QuotaLimit: key.QuotaLimit,
 			AllowedModels: allowedModels, AllowedIPs: allowedIPs, CreatedAt: key.CreatedAt,
 		})
 	}
@@ -217,6 +226,55 @@ func RevokeAPIKey(id, userID string) error {
 	}
 	if !ok {
 		return safeMessageError{message: "密钥不存在"}
+	}
+	return nil
+}
+
+// RemoveAPIKey 按状态分流：启用中 → 停用；已停用 → 物理删除。
+func RemoveAPIKey(id, userID string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", safeMessageError{message: "密钥不存在"}
+	}
+	keys, err := repository.ListUserAPIKeys(userID)
+	if err != nil {
+		return "", err
+	}
+	found := false
+	active := false
+	for _, key := range keys {
+		if key.ID == id {
+			found, active = true, key.Active
+			break
+		}
+	}
+	if !found {
+		return "", safeMessageError{message: "密钥不存在"}
+	}
+	if active {
+		if err := RevokeAPIKey(id, userID); err != nil {
+			return "", err
+		}
+		return "revoked", nil
+	}
+	if err := DeleteRevokedAPIKey(id, userID); err != nil {
+		return "", err
+	}
+	return "deleted", nil
+}
+
+// DeleteRevokedAPIKey 删除已停用的密钥，避免列表堆积。启用中的密钥必须先停用。
+func DeleteRevokedAPIKey(id, userID string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return safeMessageError{message: "密钥不存在"}
+	}
+	ok, err := repository.DeleteRevokedUserAPIKey(id, userID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return safeMessageError{message: "密钥不存在或仍在启用中，请先停用"}
 	}
 	return nil
 }
