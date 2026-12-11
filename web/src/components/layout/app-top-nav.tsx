@@ -50,7 +50,7 @@ export function AppTopNav() {
                 </header>
             ) : !hideHeader ? (
                 <header className="sticky top-0 z-20 h-16 shrink-0 border-b border-stone-200 bg-background/90 backdrop-blur-xl dark:border-stone-800">
-                    <div className="mx-auto flex h-full max-w-7xl items-stretch justify-between gap-5 px-6">
+                    <div className="mx-auto flex h-full max-w-7xl items-stretch justify-between gap-5 px-4 lg:px-6">
                         <div className="flex min-w-0 items-center">
                             <Link href="/" className="flex h-full shrink-0 items-center gap-2 text-sm font-semibold leading-none tracking-tight text-stone-950 transition hover:text-stone-600 dark:text-stone-100 dark:hover:text-stone-300">
                                 <span
@@ -73,7 +73,7 @@ export function AppTopNav() {
                                 <Menu className="size-5" />
                             </button>
 
-                            <nav className="hide-scrollbar ml-5 hidden h-16 min-w-0 items-center gap-7 overflow-x-auto md:flex">
+                            <nav className="hide-scrollbar ml-4 hidden h-16 min-w-0 items-center gap-3 overflow-x-auto pr-1 md:flex lg:gap-5">
                                 {primaryNavigationTools.map((tool) => {
                                     const Icon = tool.icon;
                                     const active = tool.slug === activeToolSlug;
@@ -97,7 +97,7 @@ export function AppTopNav() {
                         </div>
 
                         <div className="ml-auto flex h-full min-w-0 items-stretch">
-                            <nav aria-label="控制台" className="hide-scrollbar mr-1 hidden h-16 min-w-0 items-center gap-6 overflow-x-auto md:flex">
+                            <nav aria-label="控制台" className="hide-scrollbar mr-1 hidden h-16 min-w-0 items-center gap-3 overflow-x-auto md:flex lg:gap-4">
                                 {[...accountNavigationTools, ...accountNavigationTools].map((tool, index) => {
                                     const Icon = tool.icon;
                                     const active = tool.slug === activeToolSlug;
@@ -110,7 +110,7 @@ export function AppTopNav() {
                                             tabIndex={spacer ? -1 : undefined}
                                             className={cn(
                                                 "relative flex h-16 shrink-0 items-center gap-2 text-sm leading-6 transition after:absolute after:inset-x-0 after:bottom-0 after:h-px",
-                                                spacer && "pointer-events-none invisible",
+                                                spacer && "pointer-events-none invisible hidden lg:flex",
                                                 active
                                                     ? "font-medium text-stone-950 after:bg-stone-950 dark:text-stone-100 dark:after:bg-stone-100"
                                                     : "text-stone-500 after:bg-transparent hover:text-stone-950 dark:text-stone-400 dark:hover:text-stone-100",
