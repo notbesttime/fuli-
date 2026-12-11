@@ -230,6 +230,116 @@ func RevokeAPIKey(id, userID string) error {
 	return nil
 }
 
+// UpdateAPIKeyInput 用户可编辑的密钥字段。
+type UpdateAPIKeyInput struct {
+	Name          string   `json:"name"`
+	Group         string   `json:"group"`
+	Groups        []string `json:"groups"`
+	AllowedModels []string `json:"allowedModels"`
+	AllowedIPs    []string `json:"allowedIPs"`
+}
+
+// UpdateUserAPIKey 用户编辑自己的密钥：名称、调用组、模型限制、IP 白名单。
+func UpdateUserAPIKey(id, userID string, input UpdateAPIKeyInput) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return safeMessageError{message: "密钥不存在"}
+	}
+	keys, err := repository.ListUserAPIKeys(userID)
+	if err != nil {
+		return err
+	}
+	var current model.APIKey
+	found := false
+	for _, key := range keys {
+		if key.ID == id {
+			current, found = key, true
+			break
+		}
+	}
+	if !found {
+		return safeMessageError{message: "密钥不存在"}
+	}
+	// 套餐独立密钥固定绑定套餐分组，不允许改组。
+	if current.PackageKey {
+		if strings.TrimSpace(input.Group) != "" && strings.TrimSpace(input.Group) != current.Group {
+			return safeMessageError{message: "套餐密钥的调用分组不可修改"}
+		}
+		if len(input.Groups) > 1 {
+			return safeMessageError{message: "套餐密钥不支持兜底分组"}
+		}
+	}
+	settings, err := repository.GetSettings()
+	if err != nil {
+		return err
+	}
+	settings = normalizeSettings(settings)
+	updates := map[string]any{}
+	if name := strings.TrimSpace(input.Name); name != "" {
+		if utf8.RuneCountInString(name) > 191 {
+			return safeMessageError{message: "密钥名称不能超过 191 个字符"}
+		}
+		updates["name"] = name
+	}
+	if !current.PackageKey {
+		group := strings.TrimSpace(input.Group)
+		if group == "" && len(input.Groups) > 0 {
+			group = strings.TrimSpace(input.Groups[0])
+		}
+		if group != "" && group != current.Group {
+			if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, group); err != nil {
+				return err
+			}
+			updates["calling_group"] = group
+			fallbacks := make([]string, 0, 4)
+			seen := map[string]bool{group: true}
+			for _, raw := range input.Groups {
+				item := strings.TrimSpace(raw)
+				if item == "" || seen[item] {
+					continue
+				}
+				if _, err := configuredGroupRatio(settings.Public.ModelChannel.Pricing.Groups, item); err != nil {
+					return err
+				}
+				seen[item] = true
+				fallbacks = append(fallbacks, item)
+				if len(fallbacks) >= 4 {
+					break
+				}
+			}
+			fallbackJSON, _ := json.Marshal(fallbacks)
+			updates["calling_group_fallbacks"] = string(fallbackJSON)
+		}
+	}
+	if input.AllowedModels != nil {
+		allowedModels, err := normalizeAPIKeyAllowedModels(settings, input.AllowedModels)
+		if err != nil {
+			return err
+		}
+		modelsJSON, _ := json.Marshal(allowedModels)
+		updates["allowed_models"] = string(modelsJSON)
+	}
+	if input.AllowedIPs != nil {
+		allowedIPs, err := normalizeAPIKeyAllowedIPs(input.AllowedIPs)
+		if err != nil {
+			return err
+		}
+		ipsJSON, _ := json.Marshal(allowedIPs)
+		updates["allowed_ips"] = string(ipsJSON)
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	ok, err := repository.UpdateUserAPIKey(id, userID, updates)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return safeMessageError{message: "密钥不存在"}
+	}
+	return nil
+}
+
 // RemoveAPIKey 按状态分流：启用中 → 停用；已停用 → 物理删除。
 func RemoveAPIKey(id, userID string) (string, error) {
 	id = strings.TrimSpace(id)

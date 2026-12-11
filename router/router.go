@@ -46,6 +46,7 @@ func New() *gin.Engine {
 	v1 := api.Group("/v1", middleware.UserAuth)
 	v1.GET("/api-keys", gin.WrapF(handler.UserAPIKeys))
 	v1.POST("/api-keys", gin.WrapF(handler.CreateUserAPIKey))
+	v1.PUT("/api-keys/:id", func(c *gin.Context) { handler.UpdateUserAPIKey(c.Writer, c.Request, c.Param("id")) })
 	v1.DELETE("/api-keys/:id", func(c *gin.Context) { handler.RevokeUserAPIKey(c.Writer, c.Request, c.Param("id")) })
 	v1.POST("/redeem", gin.WrapF(handler.Redeem))
 	v1.GET("/redeem-records", gin.WrapF(handler.RedeemRecords))

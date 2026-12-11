@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
-import { Activity, ArrowDown, ArrowUpRight, BarChart3, Bot, Copy, Globe, KeyRound, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from "lucide-react";
-import { Alert, App, Button, Collapse, DatePicker, Empty, Input, InputNumber, Modal, Popconfirm, Select, Skeleton, Switch, Tag } from "antd";
+import { Activity, ArrowDown, ArrowUpRight, BarChart3, Bot, Copy, Globe, KeyRound, Pencil, Plus, RefreshCw, ScrollText, Settings2, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from "lucide-react";
+import { Alert, App, Button, Collapse, DatePicker, Empty, Input, InputNumber, Modal, Popconfirm, Select, Skeleton, Switch, Table, Tag, Tooltip, type TableColumnsType } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { SummaryCards } from "../components/summary-cards";
 import { doneNavigationProgress, startNavigationProgress } from "@/components/layout/navigation-progress";
@@ -19,7 +19,7 @@ import { CreditSymbol } from "@/constant/credits";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { consoleText } from "@/lib/console-locale";
 import { fetchCreditOverview, type CreditLog, type CreditOverview } from "@/services/api/credits";
-import { createApiKey, fetchApiKeys, revokeApiKey, type ApiKeySummary } from "@/services/api/api-keys";
+import { createApiKey, fetchApiKeys, revokeApiKey, updateApiKey, type ApiKeySummary } from "@/services/api/api-keys";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { useUserStore } from "@/stores/use-user-store";
 import { useConfigStore } from "@/stores/use-config-store";
@@ -67,6 +67,12 @@ export default function DashboardPage() {
     const [keyAllowedModels, setKeyAllowedModels] = useState<string[]>([]);
     const [keyAllowedIPs, setKeyAllowedIPs] = useState("");
     const [revealedSecrets, setRevealedSecrets] = useState<{ name: string; secret: string }[]>([]);
+    const [editingKey, setEditingKey] = useState<ApiKeySummary | null>(null);
+    const [editName, setEditName] = useState("");
+    const [editGroup, setEditGroup] = useState("");
+    const [editModels, setEditModels] = useState<string[]>([]);
+    const [editIPs, setEditIPs] = useState("");
+    const [keySaving, setKeySaving] = useState(false);
 
     const load = useCallback(async () => {
         if (!accessToken) return;
@@ -114,6 +120,120 @@ export default function DashboardPage() {
         { id: "profile" as const, label: t("nav.profile"), icon: UserRound, available: true },
     ];
 
+    // 密钥表格列：名称 / 状态 / API 密钥 / 额度 / 分组 / 模型 / IP 限制 / 创建时间 / 操作
+    const keyColumns: TableColumnsType<ApiKeySummary> = [
+        {
+            title: "名称",
+            dataIndex: "name",
+            width: 110,
+            render: (value: string) => <span className="font-medium">{value || "-"}</span>,
+        },
+        {
+            title: "状态",
+            dataIndex: "active",
+            width: 80,
+            render: (active: boolean) => (active ? <Tag color="green">已启用</Tag> : <Tag>已停用</Tag>),
+        },
+        {
+            title: "API 密钥",
+            dataIndex: "prefix",
+            width: 190,
+            render: (prefix: string, item) => (
+                <span className="inline-flex items-center gap-1">
+                    <code className="whitespace-nowrap text-xs text-stone-500">{prefix}*********</code>
+                    <Tooltip title="复制前缀">
+                        <Button type="text" size="small" icon={<Copy size={13} />} onClick={() => copyText(prefix, locale === "zh-CN" ? "前缀已复制" : "Prefix copied")} />
+                    </Tooltip>
+                </span>
+            ),
+        },
+        {
+            title: "额度",
+            dataIndex: "quotaLimit",
+            width: 120,
+            render: (_: number, item) => {
+                const limit = Number(item.quotaLimit) || 0;
+                if (limit <= 0) return <span className="text-xs text-stone-500">无限制</span>;
+                const used = Math.max(0, Number(item.quotaUsed) || 0);
+                const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
+                const barColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
+                const left = Math.max(0, limit - used);
+                return (
+                    <span className={cn("inline-flex flex-col gap-1", percent >= 90 && "text-red-600")}>
+                        <span className="text-xs">${formatCredits(left)} <span className="text-stone-500">${formatCredits(limit)}</span></span>
+                        <span className="h-1 w-20 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+                            <span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} />
+                        </span>
+                    </span>
+                );
+            },
+        },
+        {
+            title: "分组",
+            dataIndex: "group",
+            width: 150,
+            render: (_: string, item) => {
+                if (item.smartRoute) return <Tag color="blue">智能路由</Tag>;
+                const ids = item.groups?.length ? item.groups : item.group ? [item.group] : [];
+                return (
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                        {ids.map((id) => {
+                            const group = pricingGroups?.find((g) => g.id === id);
+                            return (
+                                <span key={id} className="inline-flex items-center gap-1">
+                                    <span className="text-xs text-sky-600">{group?.name || id}</span>
+                                    <Tag color="blue" className="m-0">{group ? `${group.ratio}x` : "-"}</Tag>
+                                </span>
+                            );
+                        })}
+                    </span>
+                );
+            },
+        },
+        {
+            title: "模型",
+            dataIndex: "allowedModels",
+            width: 70,
+            render: (models?: string[]) => <span className="text-xs text-stone-500">{models?.length ? `${models.length} 个` : "无限制"}</span>,
+        },
+        {
+            title: "IP 限制",
+            dataIndex: "allowedIPs",
+            width: 70,
+            render: (ips?: string[]) => <span className="text-xs text-stone-500">{ips?.length ? `${ips.length} 条` : "无限制"}</span>,
+        },
+        {
+            title: "创建时间",
+            dataIndex: "createdAt",
+            width: 85,
+            render: (value: string) => <span className="text-xs text-stone-500">{value ? new Date(value).toLocaleDateString(locale) : "-"}</span>,
+        },
+        {
+            title: "操作",
+            key: "actions",
+            width: 75,
+            fixed: "right",
+            render: (_: unknown, item) => (
+                <span className="inline-flex items-center gap-1">
+                    <Tooltip title="编辑">
+                        <Button type="text" size="small" icon={<Pencil size={14} />} onClick={() => startEditKey(item)} />
+                    </Tooltip>
+                    <Popconfirm
+                        title={item.active ? "确定停用此密钥？停用后调用将失败。" : "确定删除此密钥？删除后不可恢复。"}
+                        okText={item.active ? "停用" : "删除"}
+                        cancelText="取消"
+                        okButtonProps={{ danger: true, loading: revokingId === item.id }}
+                        onConfirm={() => void deleteKey(item.id)}
+                    >
+                        <Tooltip title={item.active ? "停用" : "删除"}>
+                            <Button type="text" size="small" danger icon={<Trash2 size={14} className="text-red-600" />} disabled={!!revokingId} />
+                        </Tooltip>
+                    </Popconfirm>
+                </span>
+            ),
+        },
+    ];
+
     const current = sections.find((item) => item.id === active);
     if (!current) notFound();
 
@@ -152,6 +272,36 @@ export default function DashboardPage() {
             setKeysError(reason instanceof Error ? reason.message : "创建 API 密钥失败");
         } finally {
             setKeyCreating(false);
+        }
+    }
+
+    function startEditKey(item: ApiKeySummary) {
+        setEditingKey(item);
+        setEditName(item.name || "");
+        setEditGroup(item.group || "");
+        setEditModels(item.allowedModels || []);
+        setEditIPs((item.allowedIPs || []).join("\n"));
+        setKeysError("");
+    }
+
+    async function saveKey() {
+        if (!accessToken || !editingKey || keySaving) return;
+        setKeySaving(true);
+        setKeysError("");
+        try {
+            await updateApiKey(accessToken, editingKey.id, {
+                name: editName.trim(),
+                group: editGroup,
+                allowedModels: editModels,
+                allowedIPs: editIPs.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean),
+            });
+            setEditingKey(null);
+            await loadKeys();
+            message.success(locale === "zh-CN" ? "密钥已更新" : "API key updated");
+        } catch (reason) {
+            setKeysError(reason instanceof Error ? reason.message : "更新 API 密钥失败");
+        } finally {
+            setKeySaving(false);
         }
     }
 
@@ -254,34 +404,15 @@ export default function DashboardPage() {
                                     <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroups([selectedGroup]); setKeyProvider("openai"); setKeySmartRoute(false); setKeyExpiryMode("never"); setKeyCustomExpiry(null); setKeyQuantity(1); setKeyUnlimitedQuota(true); setKeyQuotaLimit(1); setKeyAllowedModels([]); setKeyAllowedIPs(""); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
                                 </div>
                                 {keysLoading ? <Skeleton active paragraph={{ rows: 3 }} /> : keys.length ? (
-                                    <div className="divide-y divide-stone-200 rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
-                                        {keys.map((item) => (
-                                            <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2"><KeyRound className="size-4 text-stone-400" /><span className="truncate text-sm font-medium text-stone-800 dark:text-stone-200">{item.name}</span><code className="text-xs text-stone-500">{item.prefix}</code><Tag color={item.active ? "green" : "default"}>{item.active ? (locale === "zh-CN" ? "有效" : "Active") : (locale === "zh-CN" ? "已撤销" : "Revoked")}</Tag></div>
-                                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
-                                                        <Tag>{item.smartRoute ? (locale === "zh-CN" ? "智能路由" : "Smart route") : (item.groups?.length ? item.groups.join(" → ") : item.group)}</Tag>
-                                                        <Tag color="blue">{item.provider === "anthropic" ? "Anthropic" : item.provider === "other" ? "其他" : "OpenAI"}</Tag>
-                                                        <span>{item.expiresAt ? `有效期至 ${new Date(item.expiresAt).toLocaleString(locale)}` : "永久有效"}</span>
-                                                        {(() => {
-                                                            const limit = Number(item.quotaLimit) || 0;
-                                                            if (limit <= 0) return <span>无限制额度</span>;
-                                                            const used = Math.max(0, Number(item.quotaUsed) || 0);
-                                                            const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
-                                                            const barColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
-                                                            const left = Math.max(0, limit - used);
-                                                            return <span className={cn("inline-flex items-center gap-1.5", percent >= 90 && "text-red-600")}>剩余 {formatCredits(left)} / {formatCredits(limit)}<span className="h-1 w-14 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} /></span></span>;
-                                                        })()}
-                                                        {item.allowedModels?.length ? <span>模型限制 {item.allowedModels.length} 个</span> : null}
-                                                        {item.allowedIPs?.length ? <span>IP 白名单 {item.allowedIPs.length} 条</span> : null}
-                                                        <span>{new Date(item.createdAt).toLocaleString(locale)}</span>
-                                                        {item.lastUsedAt ? <span>{locale === "zh-CN" ? "最近使用" : "Last used"}: {new Date(item.lastUsedAt).toLocaleString(locale)}</span> : null}
-                                                    </div>
-                                                </div>
-                                                <Popconfirm title={item.active ? (locale === "zh-CN" ? "确定撤销此密钥？撤销后无法恢复。" : "Revoke this key? This cannot be undone.") : (locale === "zh-CN" ? "确定删除此密钥？删除后不可恢复。" : "Delete this key? This cannot be undone.")} okText={item.active ? (locale === "zh-CN" ? "撤销" : "Revoke") : (locale === "zh-CN" ? "删除" : "Delete")} cancelText={locale === "zh-CN" ? "取消" : "Cancel"} okButtonProps={{ danger: true, loading: revokingId === item.id }} onConfirm={() => deleteKey(item.id)}><Button size="small" danger icon={<Trash2 size={13} />} disabled={!!revokingId}>{item.active ? t("dashboard.apiKeyDelete") : (locale === "zh-CN" ? "删除" : "Delete")}</Button></Popconfirm>
-                                            </div>
-                                        ))}
-                                    </div>
+                                    <Table<ApiKeySummary>
+                                        rowKey="id"
+                                        size="small"
+                                        dataSource={keys}
+                                        pagination={false}
+                                        scroll={{ x: 950 }}
+                                        locale={{ emptyText: t("dashboard.apiKeyEmpty") }}
+                                        columns={keyColumns}
+                                    />
                                 ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dashboard.apiKeyEmpty")} />}
                                 <Modal
                                     width={640}
@@ -405,6 +536,53 @@ export default function DashboardPage() {
                                         ))}
                                     </div>
                                     {revealedSecrets.length > 1 ? <Button className="mt-3 w-full" onClick={() => copyText(revealedSecrets.map((item) => item.secret).join("\n"), "全部密钥已复制")}>复制全部密钥</Button> : null}
+                                </Modal>
+                                <Modal
+                                    title="编辑 API 密钥"
+                                    open={!!editingKey}
+                                    onCancel={() => { if (!keySaving) setEditingKey(null); }}
+                                    onOk={() => void saveKey()}
+                                    confirmLoading={keySaving}
+                                    okText="保存"
+                                    cancelText="取消"
+                                    destroyOnHidden
+                                >
+                                    <div className="space-y-4 py-2">
+                                        <div>
+                                            <div className="mb-1 text-xs text-stone-500">名称</div>
+                                            <Input value={editName} maxLength={191} onChange={(event) => setEditName(event.target.value)} placeholder="密钥名称" />
+                                        </div>
+                                        <div>
+                                            <div className="mb-1 text-xs text-stone-500">调用分组</div>
+                                            {editingKey?.packageKey ? (
+                                                <Tag color="blue">{pricingGroups?.find((g) => g.id === editingKey.group)?.name || editingKey.group}（套餐密钥固定）</Tag>
+                                            ) : (
+                                                <Select
+                                                    className="w-full"
+                                                    value={editGroup || undefined}
+                                                    onChange={setEditGroup}
+                                                    options={groups}
+                                                    placeholder="选择调用分组"
+                                                />
+                                            )}
+                                        </div>
+                                        <div>
+                                            <div className="mb-1 text-xs text-stone-500">模型限制（留空=无限制）</div>
+                                            <Select
+                                                className="w-full"
+                                                mode="multiple"
+                                                value={editModels}
+                                                onChange={setEditModels}
+                                                options={availableModels.map((name) => ({ label: name, value: name }))}
+                                                placeholder="不限制模型"
+                                                maxTagCount="responsive"
+                                            />
+                                        </div>
+                                        <div>
+                                            <div className="mb-1 text-xs text-stone-500">IP 白名单（每行或逗号分隔，留空=无限制）</div>
+                                            <Input.TextArea value={editIPs} onChange={(event) => setEditIPs(event.target.value)} rows={3} placeholder="例如 1.2.3.4 或 10.0.0.0/24" />
+                                        </div>
+                                    </div>
                                 </Modal>
                             </section>
                         ) : null}

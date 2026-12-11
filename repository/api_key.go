@@ -155,6 +155,22 @@ func UpdateAdminAPIKey(id string, updates map[string]any) error {
 	return db.Model(&model.APIKey{}).Where("id = ?", id).Updates(updates).Error
 }
 
+// UpdateUserAPIKey 用户更新自己的密钥；仅限指定字段，且必须属于该用户。
+func UpdateUserAPIKey(id, userID string, updates map[string]any) (bool, error) {
+	db, err := DB()
+	if err != nil {
+		return false, err
+	}
+	if len(updates) == 0 {
+		return true, nil
+	}
+	result := db.Model(&model.APIKey{}).Where("id = ? AND user_id = ?", id, userID).Updates(updates)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // DeleteAPIKey 物理删除 API Key。
 func DeleteAPIKey(id string) error {
 	db, err := DB()

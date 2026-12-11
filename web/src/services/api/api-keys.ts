@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from "@/services/api/request";
+import { apiDelete, apiGet, apiPost, apiPut } from "@/services/api/request";
 
 export type ApiKeySummary = {
     id: string;
@@ -58,6 +58,18 @@ export async function fetchApiKeys(token: string) {
 
 export async function createApiKey(token: string, payload: CreateApiKeyInput) {
     return apiPost<CreatedApiKey>("/api/v1/api-keys", payload, token);
+}
+
+export type UpdateApiKeyInput = {
+    name?: string;
+    group?: string;
+    groups?: string[];
+    allowedModels?: string[];
+    allowedIPs?: string[];
+};
+
+export async function updateApiKey(token: string, id: string, payload: UpdateApiKeyInput) {
+    return apiPut<{ updated: boolean }>(`/api/v1/api-keys/${encodeURIComponent(id)}`, payload, token);
 }
 
 export async function revokeApiKey(token: string, id: string) {
