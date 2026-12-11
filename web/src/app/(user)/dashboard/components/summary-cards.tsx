@@ -62,8 +62,8 @@ export function SummaryCards({ data, loading }: { data: CreditOverview | null; l
                             <div className="rounded-lg bg-background/70 p-2.5"><div className="text-muted-foreground">{zh ? "计费分组" : "Billing group"}</div><div className="mt-2 truncate font-semibold" title={groupName + " · " + groupId}>{user ? groupName : "—"}</div></div>
                         </div>
                     </div>
-                    <Button type="primary" href="/credits" className="w-full"><span className="flex w-full items-center justify-between">{t("dashboard.goCredits")}<ArrowRight size={15} /></span></Button>
-                    <Link href="/profile" className="text-center text-xs text-muted-foreground hover:text-foreground">{t("dashboard.goProfile")}</Link>
+                    <Button type="primary" href="/dashboard/credits" className="w-full"><span className="flex w-full items-center justify-between">{t("dashboard.goCredits")}<ArrowRight size={15} /></span></Button>
+                    <Link href="/dashboard/profile" className="text-center text-xs text-muted-foreground hover:text-foreground">{t("dashboard.goProfile")}</Link>
                 </div>
             </div>
         </div>

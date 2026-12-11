@@ -148,32 +148,77 @@ func PurchasePackage(userID, planKey string) (model.UserPackageView, model.User,
 	return view, user, nil
 }
 
-// activePackagePeriod 取可用于本次扣费的套餐周期：分组匹配、未过期、当前周期剩余额度充足。
-func activePackagePeriod(userID, group string, credits float64) (model.UserPackagePeriod, bool) {
+// packageCharge 套餐扣费决策。
+type packageCharge int
+
+const (
+	packageFallback packageCharge = iota // 回落钱包
+	packageUse                           // 扣套餐周期
+	packageReject                        // 拒绝调用（仅扣套餐策略）
+)
+
+// resolvePackageCharge 按扣费策略决定这次调用怎么扣。
+//   - wallet_only：永远不碰套餐，直接扣钱包。
+//   - subscription_first：套餐优先，额度不足或非套餐分组回落钱包。
+//   - subscription_only：只能用套餐；非套餐分组或额度不足一律拒绝调用。
+func resolvePackageCharge(userID, group string, credits float64, strategy string) (model.UserPackagePeriod, packageCharge) {
+	if strategy == "wallet_only" {
+		return model.UserPackagePeriod{}, packageFallback
+	}
 	if group != model.PackageGroup {
-		return model.UserPackagePeriod{}, false
+		if strategy == "subscription_only" {
+			return model.UserPackagePeriod{}, packageReject
+		}
+		return model.UserPackagePeriod{}, packageFallback
 	}
 	now := time.Now().Format(time.RFC3339)
 	packages, err := repository.ListUserPackages(userID)
 	if err != nil {
-		return model.UserPackagePeriod{}, false
+		return model.UserPackagePeriod{}, packageFallback
 	}
+	candidates := make([]model.UserPackagePeriod, 0, len(packages))
 	for _, item := range packages {
-		if item.Group != group {
-			continue
-		}
-		if item.ExpiresAt <= now {
+		if item.Group != group || item.ExpiresAt <= now {
 			continue
 		}
 		period, ok, err := repository.CurrentPackagePeriod(item.ID, now)
 		if err != nil || !ok {
 			continue
 		}
+		candidates = append(candidates, period)
+	}
+	return decidePackageCharge(candidates, credits, strategy)
+}
+
+// decidePackageCharge 纯判定：给定可用周期与策略，决定扣套餐、回落钱包还是拒绝。
+func decidePackageCharge(periods []model.UserPackagePeriod, credits float64, strategy string) (model.UserPackagePeriod, packageCharge) {
+	// 仅扣钱包：任何情况下都不碰套餐。
+	if strategy == "wallet_only" {
+		return model.UserPackagePeriod{}, packageFallback
+	}
+	for _, period := range periods {
 		if period.Used+credits <= period.Credits+0.000001 {
-			return period, true
+			return period, packageUse
 		}
 	}
-	return model.UserPackagePeriod{}, false
+	if strategy == "subscription_only" {
+		return model.UserPackagePeriod{}, packageReject
+	}
+	return model.UserPackagePeriod{}, packageFallback
+}
+
+// userBillingStrategy 读取用户当前扣费策略；读不到时按默认策略处理。
+func userBillingStrategy(userID string) string {
+	user, found, err := repository.GetUserByID(userID)
+	if err != nil || !found {
+		return model.DefaultBillingStrategy
+	}
+	switch user.BillingStrategy {
+	case "subscription_first", "subscription_only", "wallet_only":
+		return user.BillingStrategy
+	default:
+		return model.DefaultBillingStrategy
+	}
 }
 
 func roundCredits(value float64) float64 {

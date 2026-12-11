@@ -471,8 +471,18 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 		}
 	}
 	timestamp := now()
-	// 套餐优先：仅限套餐绑定分组，且当前周期剩余额度足够；否则回落到钱包扣费。
-	if period, ok := activePackagePeriod(userID, billing.Group, credits); ok {
+	// 按扣费策略决定：扣套餐周期、回落钱包，或（仅扣套餐时）拒绝调用。
+	period, decision := resolvePackageCharge(userID, billing.Group, credits, userBillingStrategy(userID))
+	if decision == packageReject {
+		if quotaReserved {
+			_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+		}
+		if billing.Group != model.PackageGroup {
+			return safeMessageError{message: "当前为「仅扣套餐」，该调用分组不在套餐范围内"}
+		}
+		return safeMessageError{message: "套餐额度不足，当前为「仅扣套餐」"}
+	}
+	if decision == packageUse {
 		charged, chargeErr := repository.ConsumePackagePeriod(period.ID, credits, timestamp)
 		if chargeErr == nil && charged {
 			billing.PackagePeriodID = period.ID
@@ -514,6 +524,13 @@ func ConsumeUserCredits(userID string, modelName string, credits float64, path s
 				return nil
 			}
 			_ = repository.RefundPackagePeriod(period.ID, credits)
+		}
+		// 周期扣费未成功（例如并发抢占）：仅扣套餐时必须拒绝，不能悄悄改扣钱包。
+		if userBillingStrategy(userID) == "subscription_only" {
+			if quotaReserved {
+				_, _ = repository.AddModelGroupUsage(billing.Group, -1, sharedQuota)
+			}
+			return safeMessageError{message: "套餐额度不足，当前为「仅扣套餐」"}
 		}
 	}
 	extra, _ := json.Marshal(map[string]any{"model": modelName, "path": path, "group": billing.Group, "groupRatio": billing.GroupRatio, "apiKeyId": billing.APIKeyID})

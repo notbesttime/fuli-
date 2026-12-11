@@ -210,8 +210,8 @@
 }
 
 @media (min-width: 640px) {
-    .tierGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; }
-    .tierCard { min-height: 188px; padding: 26px 22px 18px; }
+    .tierGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+    .tierCard { min-height: 118px; padding: 16px 16px 14px; }
 }
 
 @media (max-width: 420px) {
@@ -224,4 +224,11 @@
     .flameBackdrop { animation: none; opacity: 0.45; }
     .tierCard { transition: none; }
     .tier:hover .tierCard { transform: none; }
+}
+
+.planNote {
+    color: var(--recharge-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
