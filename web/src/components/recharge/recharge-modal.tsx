@@ -222,12 +222,11 @@ export function RechargePanel() {
                                     ) : (
                                         (packages?.plans || []).length ? <div className={styles.tierGrid}>
                                             {(packages?.plans || []).map((plan: PackagePlan) => {
-                                                const owned = (packages?.items || []).some((item) => !item.expired && item.planKey === plan.key);
                                                 const isSelected = selectedPlan === plan.key;
                                                 const total = plan.creditsPerPeriod * plan.periodCount;
                                                 return (
                                                     <label key={plan.key} className={styles.tier}>
-                                                        <input className={styles.tierInput} type="radio" name={tierGroupName} value={plan.key} checked={isSelected} disabled={owned} onChange={() => setSelectedPlan(plan.key)} />
+                                                        <input className={styles.tierInput} type="radio" name={tierGroupName} value={plan.key} checked={isSelected} onChange={() => setSelectedPlan(plan.key)} />
                                                         <span className={styles.tierCard}>
                                                             <span className={styles.amount}><span>¥</span>{formatNumber(plan.price)}</span>
                                                             <span className={styles.credits}><strong>{plan.name}</strong></span>
@@ -238,7 +237,7 @@ export function RechargePanel() {
                                                             </span>
                                                             <span className={styles.selection}>
                                                                 <span className={styles.selectionMark} aria-hidden="true">{isSelected ? <Check size={12} strokeWidth={3} /> : null}</span>
-                                                                {owned ? "有效期内" : isSelected ? "已选择" : "选择此套餐"}
+                                                                {isSelected ? "已选择" : "选择此套餐"}
                                                             </span>
                                                         </span>
                                                     </label>

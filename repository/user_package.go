@@ -55,6 +55,94 @@ func ActiveUserPackage(userID, planKey, now string) (model.UserPackage, bool, er
 	return item, true, nil
 }
 
+// InsertUserPackageNoCharge 管理员发放：写入套餐与周期，不扣钱包、不写扣款流水。
+func InsertUserPackageNoCharge(userID string, pkg model.UserPackage, periods []model.UserPackagePeriod) error {
+	db, err := DB()
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&pkg).Error; err != nil {
+			return err
+		}
+		if len(periods) > 0 {
+			return tx.Create(&periods).Error
+		}
+		return nil
+	})
+}
+
+// ExtendUserPackage 延长套餐有效期并追加周期，不扣钱包（购买时已在外部扣款）。
+func ExtendUserPackage(pkgID, expiresAt string, periods []model.UserPackagePeriod) error {
+	db, err := DB()
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.UserPackage{}).Where("id = ?", pkgID).
+			UpdateColumn("expires_at", expiresAt).Error; err != nil {
+			return err
+		}
+		if len(periods) > 0 {
+			return tx.Create(&periods).Error
+		}
+		return nil
+	})
+}
+
+// ListPackagePeriodIndex 取套餐已有周期数量，用于叠加时续接序号。
+func LastPackagePeriodIndex(pkgID string) (int, error) {
+	db, err := DB()
+	if err != nil {
+		return 0, err
+	}
+	var maxIndex *int
+	if err := db.Model(&model.UserPackagePeriod{}).Where("package_id = ?", pkgID).
+		Select("MAX(period_index)").Scan(&maxIndex).Error; err != nil {
+		return 0, err
+	}
+	if maxIndex == nil {
+		return -1, nil
+	}
+	return *maxIndex, nil
+}
+
+// ChargeWalletForPackage 购买套餐时从钱包扣款并写流水。
+func ChargeWalletForPackage(userID, logID, remark string, price float64, now string) (model.User, error) {
+	db, err := DB()
+	if err != nil {
+		return model.User{}, err
+	}
+	var user model.User
+	err = db.Transaction(func(tx *gorm.DB) error {
+		update := tx.Model(&model.User{}).
+			Where("id = ? AND credits >= CAST(? AS DECIMAL(20,4))", userID, price).
+			Updates(map[string]any{
+				"credits":    gorm.Expr("ROUND(credits - CAST(? AS DECIMAL(20,4)), 4)", price),
+				"updated_at": now,
+			})
+		if update.Error != nil {
+			return update.Error
+		}
+		if update.RowsAffected == 0 {
+			return errInsufficientCredits
+		}
+		current, found, err := findUser(tx, "id = ?", userID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return gorm.ErrRecordNotFound
+		}
+		user = current
+		return tx.Save(&model.CreditLog{
+			ID: logID, UserID: userID, Type: model.CreditLogTypePackagePurchase,
+			Amount: -price, Balance: user.Credits, Remark: remark, CreatedAt: now,
+		}).Error
+	})
+	return user, err
+}
+
 // InsertUserPackage 事务写入套餐实例与其周期，并从钱包扣款。
 func InsertUserPackage(userID string, pkg model.UserPackage, periods []model.UserPackagePeriod, price float64, now string) (model.User, error) {
 	db, err := DB()

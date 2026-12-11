@@ -126,6 +126,14 @@ export type AdminAPIKeyQuery = {
     pageSize?: number;
 };
 
+export async function grantAdminPackage(token: string, userID: string, planKey: string) {
+    return apiPost<{ package: { id: string; planName: string; expiresAt: string } }>(
+        `/api/admin/users/${encodeURIComponent(userID)}/packages`,
+        { planKey },
+        token,
+    );
+}
+
 export async function fetchAdminAPIKeys(token: string, query: AdminAPIKeyQuery = {}) {
     return apiGet<AdminAPIKeyListResponse>("/api/admin/api-keys", compactApiParams(query), token);
 }

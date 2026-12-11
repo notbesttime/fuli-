@@ -51,3 +51,22 @@ func PurchasePackage(w http.ResponseWriter, r *http.Request) {
 		User    model.User            `json:"user"`
 	}{Package: view, User: updated})
 }
+
+// AdminGrantPackage 管理员给用户发放套餐（不扣钱包）。
+func AdminGrantPackage(w http.ResponseWriter, r *http.Request, userID string) {
+	var input struct {
+		PlanKey string `json:"planKey"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		Fail(w, "请求参数无效")
+		return
+	}
+	view, err := service.GrantPackage(userID, input.PlanKey)
+	if err != nil {
+		FailError(w, err)
+		return
+	}
+	OK(w, struct {
+		Package model.UserPackageView `json:"package"`
+	}{Package: view})
+}

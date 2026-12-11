@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 
-import { adjustAdminUserCredits, deleteAdminUser, fetchAdminUserDetail, fetchAdminUsers, saveAdminUser, updateAdminUserStatus, type AdminUser } from "@/services/api/admin";
+import { adjustAdminUserCredits, deleteAdminUser, fetchAdminUserDetail, fetchAdminUsers, grantAdminPackage, saveAdminUser, updateAdminUserStatus, type AdminUser } from "@/services/api/admin";
 import { useUserStore } from "@/stores/use-user-store";
 
 const defaultPageSize = 10;
@@ -64,6 +64,15 @@ export function useAdminUsers() {
         onError: (error) => message.error(error instanceof Error ? error.message : "调整失败"),
     });
 
+    const packageMutation = useMutation({
+        mutationFn: ({ id, planKey }: { id: string; planKey: string }) => grantAdminPackage(token, id, planKey),
+        onSuccess: () => {
+            void message.success("套餐已发放");
+            void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+        },
+        onError: (error: Error) => message.error(error.message || "发放失败"),
+    });
+
     const statusMutation = useMutation({
         mutationFn: ({ id, status }: { id: string; status: "active" | "ban" }) => updateAdminUserStatus(token, id, status),
         onSuccess: async (_, variables) => {
@@ -118,6 +127,7 @@ export function useAdminUsers() {
         setUserStatus: (id: string, status: "active" | "ban") => statusMutation.mutateAsync({ id, status }),
         saveUser: (user: Partial<AdminUser> & { password?: string }) => saveMutation.mutateAsync(user),
         adjustCredits: (id: string, credits: number) => creditMutation.mutateAsync({ id, credits }),
+        grantPackage: (id: string, planKey: string) => packageMutation.mutateAsync({ id, planKey }),
         deleteUser: (id: string) => deleteMutation.mutateAsync(id),
     };
 }

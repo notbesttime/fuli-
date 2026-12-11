@@ -26,7 +26,7 @@ export function PackagePlanCards({ plans, ownedKeys, buying, onBuy }: { plans: P
     return (
         <div className={styles.tierGrid}>
             {plans.map((plan) => {
-                const owned = ownedKeys.has(plan.key);
+                const active = ownedKeys.has(plan.key);
                 return (
                     <div key={plan.key} className={styles.tier}>
                         <div className={styles.tierCard}>
@@ -34,8 +34,8 @@ export function PackagePlanCards({ plans, ownedKeys, buying, onBuy }: { plans: P
                             <span className={styles.credits}><strong>{plan.name}</strong></span>
                             <span className={styles.planNote}>{planSummary(plan)}</span>
                             <span className={styles.selection}>
-                                <Button type="primary" size="small" disabled={owned} loading={buying === plan.key} onClick={() => onBuy(plan.key)}>
-                                    {owned ? "有效期内" : "购买"}
+                                <Button type="primary" size="small" loading={buying === plan.key} onClick={() => onBuy(plan.key)}>
+                                    {active ? "续费 / 叠加" : "购买"}
                                 </Button>
                             </span>
                         </div>

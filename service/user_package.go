@@ -84,45 +84,75 @@ func currentPeriodOf(periods []model.UserPackagePeriod, current time.Time) (mode
 }
 
 // PurchasePackage 余额支付购买套餐。同一套餐有效期内不可重复购买。
+// PurchasePackage 购买套餐；同一套餐有效期内再次购买会叠加时长与额度（不重置）。
 func PurchasePackage(userID, planKey string) (model.UserPackageView, model.User, error) {
 	plan, ok := model.PackagePlanByKey(strings.TrimSpace(planKey))
 	if !ok {
 		return model.UserPackageView{}, model.User{}, safeMessageError{message: "套餐不存在"}
 	}
-	startedAt := time.Now()
-	now := startedAt.Format(time.RFC3339)
-	if _, active, err := repository.ActiveUserPackage(userID, string(plan.Key), now); err != nil {
+	nowTime := time.Now()
+	now := nowTime.Format(time.RFC3339)
+
+	// 已有生效套餐：延长有效期并追加周期，实现叠加。
+	existing, active, err := repository.ActiveUserPackage(userID, string(plan.Key), now)
+	if err != nil {
 		return model.UserPackageView{}, model.User{}, err
-	} else if active {
-		return model.UserPackageView{}, model.User{}, safeMessageError{message: "该套餐仍在有效期内，结束前无法再次购买"}
 	}
-	expiresAt := startedAt.AddDate(0, 0, plan.ValidDays)
+	if active {
+		oldExpiry, parseErr := time.Parse(time.RFC3339, existing.ExpiresAt)
+		if parseErr != nil {
+			return model.UserPackageView{}, model.User{}, parseErr
+		}
+		newExpiry := oldExpiry.AddDate(0, 0, plan.ValidDays)
+		lastIndex, idxErr := repository.LastPackagePeriodIndex(existing.ID)
+		if idxErr != nil {
+			return model.UserPackageView{}, model.User{}, idxErr
+		}
+		periods := make([]model.UserPackagePeriod, 0, plan.PeriodCount)
+		for i := 0; i < plan.PeriodCount; i++ {
+			start := oldExpiry.AddDate(0, 0, i*plan.PeriodDays)
+			periodEnd := start.AddDate(0, 0, plan.PeriodDays)
+			if periodEnd.After(newExpiry) {
+				periodEnd = newExpiry
+			}
+			periods = append(periods, model.UserPackagePeriod{
+				ID: newID("pkgp"), PackageID: existing.ID, UserID: userID,
+				PeriodIndex: lastIndex + 1 + i,
+				PeriodStart: start.Format(time.RFC3339), PeriodEnd: periodEnd.Format(time.RFC3339),
+				Credits: plan.CreditsPerPeriod,
+			})
+		}
+		user, chargeErr := repository.ChargeWalletForPackage(userID, newID("credit"), "叠加购买套餐 "+plan.Name, plan.Price, now)
+		if chargeErr != nil {
+			if repository.IsInsufficientCredits(chargeErr) {
+				return model.UserPackageView{}, model.User{}, safeMessageError{message: "算力点不足，无法购买套餐"}
+			}
+			return model.UserPackageView{}, model.User{}, chargeErr
+		}
+		if err := repository.ExtendUserPackage(existing.ID, newExpiry.Format(time.RFC3339), periods); err != nil {
+			return model.UserPackageView{}, model.User{}, err
+		}
+		return packageViewFrom(existing, newExpiry, periods[0], plan, true), user, nil
+	}
+
+	// 首次购买。
+	expiresAt := nowTime.AddDate(0, 0, plan.ValidDays)
 	pkg := model.UserPackage{
-		ID:        newID("pkg"),
-		UserID:    userID,
-		PlanKey:   plan.Key,
-		PlanName:  plan.Name,
-		Price:     plan.Price,
-		Group:     model.PackageGroup,
-		StartedAt: now,
-		ExpiresAt: expiresAt.Format(time.RFC3339),
-		CreatedAt: now,
+		ID: newID("pkg"), UserID: userID, PlanKey: plan.Key, PlanName: plan.Name,
+		Price: plan.Price, Group: model.PackageGroup,
+		StartedAt: now, ExpiresAt: expiresAt.Format(time.RFC3339), CreatedAt: now,
 	}
 	periods := make([]model.UserPackagePeriod, 0, plan.PeriodCount)
 	for index := 0; index < plan.PeriodCount; index++ {
-		start := startedAt.AddDate(0, 0, index*plan.PeriodDays)
-		end := start.AddDate(0, 0, plan.PeriodDays)
-		if end.After(expiresAt) {
-			end = expiresAt
+		start := nowTime.AddDate(0, 0, index*plan.PeriodDays)
+		periodEnd := start.AddDate(0, 0, plan.PeriodDays)
+		if periodEnd.After(expiresAt) {
+			periodEnd = expiresAt
 		}
 		periods = append(periods, model.UserPackagePeriod{
-			ID:          newID("pkgp"),
-			PackageID:   pkg.ID,
-			UserID:      userID,
-			PeriodIndex: index,
-			PeriodStart: start.Format(time.RFC3339),
-			PeriodEnd:   end.Format(time.RFC3339),
-			Credits:     plan.CreditsPerPeriod,
+			ID: newID("pkgp"), PackageID: pkg.ID, UserID: userID, PeriodIndex: index,
+			PeriodStart: start.Format(time.RFC3339), PeriodEnd: periodEnd.Format(time.RFC3339),
+			Credits: plan.CreditsPerPeriod,
 		})
 	}
 	user, err := repository.InsertUserPackage(userID, pkg, periods, plan.Price, now)
@@ -132,20 +162,85 @@ func PurchasePackage(userID, planKey string) (model.UserPackageView, model.User,
 		}
 		return model.UserPackageView{}, model.User{}, err
 	}
-	view := model.UserPackageView{
-		ID:            pkg.ID,
-		PlanKey:       string(pkg.PlanKey),
-		PlanName:      pkg.PlanName,
-		Group:         pkg.Group,
-		StartedAt:     pkg.StartedAt,
-		ExpiresAt:     pkg.ExpiresAt,
-		PeriodStart:   periods[0].PeriodStart,
-		PeriodEnd:     periods[0].PeriodEnd,
-		PeriodCredits: periods[0].Credits,
-		PeriodLeft:    periods[0].Credits,
-		TotalCredits:  plan.CreditsPerPeriod * float64(plan.PeriodCount),
+	return packageViewFrom(pkg, expiresAt, periods[0], plan, false), user, nil
+}
+
+// GrantPackage 管理员发放套餐（不扣钱包），同样支持叠加。
+func GrantPackage(userID, planKey string) (model.UserPackageView, error) {
+	plan, ok := model.PackagePlanByKey(strings.TrimSpace(planKey))
+	if !ok {
+		return model.UserPackageView{}, safeMessageError{message: "套餐不存在"}
 	}
-	return view, user, nil
+	nowTime := time.Now()
+	now := nowTime.Format(time.RFC3339)
+	existing, active, err := repository.ActiveUserPackage(userID, string(plan.Key), now)
+	if err != nil {
+		return model.UserPackageView{}, err
+	}
+	if active {
+		oldExpiry, parseErr := time.Parse(time.RFC3339, existing.ExpiresAt)
+		if parseErr != nil {
+			return model.UserPackageView{}, parseErr
+		}
+		newExpiry := oldExpiry.AddDate(0, 0, plan.ValidDays)
+		lastIndex, idxErr := repository.LastPackagePeriodIndex(existing.ID)
+		if idxErr != nil {
+			return model.UserPackageView{}, idxErr
+		}
+		periods := make([]model.UserPackagePeriod, 0, plan.PeriodCount)
+		for i := 0; i < plan.PeriodCount; i++ {
+			start := oldExpiry.AddDate(0, 0, i*plan.PeriodDays)
+			periodEnd := start.AddDate(0, 0, plan.PeriodDays)
+			if periodEnd.After(newExpiry) {
+				periodEnd = newExpiry
+			}
+			periods = append(periods, model.UserPackagePeriod{
+				ID: newID("pkgp"), PackageID: existing.ID, UserID: userID,
+				PeriodIndex: lastIndex + 1 + i,
+				PeriodStart: start.Format(time.RFC3339), PeriodEnd: periodEnd.Format(time.RFC3339),
+				Credits: plan.CreditsPerPeriod,
+			})
+		}
+		if err := repository.ExtendUserPackage(existing.ID, newExpiry.Format(time.RFC3339), periods); err != nil {
+			return model.UserPackageView{}, err
+		}
+		return packageViewFrom(existing, newExpiry, periods[0], plan, true), nil
+	}
+	expiresAt := nowTime.AddDate(0, 0, plan.ValidDays)
+	pkg := model.UserPackage{
+		ID: newID("pkg"), UserID: userID, PlanKey: plan.Key, PlanName: plan.Name,
+		Price: plan.Price, Group: model.PackageGroup,
+		StartedAt: now, ExpiresAt: expiresAt.Format(time.RFC3339), CreatedAt: now,
+	}
+	periods := make([]model.UserPackagePeriod, 0, plan.PeriodCount)
+	for index := 0; index < plan.PeriodCount; index++ {
+		start := nowTime.AddDate(0, 0, index*plan.PeriodDays)
+		periodEnd := start.AddDate(0, 0, plan.PeriodDays)
+		if periodEnd.After(expiresAt) {
+			periodEnd = expiresAt
+		}
+		periods = append(periods, model.UserPackagePeriod{
+			ID: newID("pkgp"), PackageID: pkg.ID, UserID: userID, PeriodIndex: index,
+			PeriodStart: start.Format(time.RFC3339), PeriodEnd: periodEnd.Format(time.RFC3339),
+			Credits: plan.CreditsPerPeriod,
+		})
+	}
+	if err := repository.InsertUserPackageNoCharge(userID, pkg, periods); err != nil {
+		return model.UserPackageView{}, err
+	}
+	return packageViewFrom(pkg, expiresAt, periods[0], plan, false), nil
+}
+
+func packageViewFrom(pkg model.UserPackage, expiry time.Time, firstPeriod model.UserPackagePeriod, plan model.PackagePlan, stacked bool) model.UserPackageView {
+	view := model.UserPackageView{
+		ID: pkg.ID, PlanKey: string(pkg.PlanKey), PlanName: pkg.PlanName, Group: pkg.Group,
+		StartedAt: pkg.StartedAt, ExpiresAt: expiry.Format(time.RFC3339),
+		PeriodStart: firstPeriod.PeriodStart, PeriodEnd: firstPeriod.PeriodEnd,
+		PeriodCredits: firstPeriod.Credits, PeriodLeft: firstPeriod.Credits,
+		TotalCredits: plan.CreditsPerPeriod * float64(plan.PeriodCount),
+	}
+	_ = stacked
+	return view
 }
 
 // packageCharge 套餐扣费决策。

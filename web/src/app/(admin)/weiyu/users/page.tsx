@@ -25,7 +25,7 @@ const statusOptions = [
 ];
 
 export default function AdminUsersPage() {
-    const { users, keyword, filters, page, pageSize, total, isLoading, detail, detailUserId, searchUsers, setFilter, changePage, changePageSize, resetFilters, refreshUsers, openDetail, closeDetail, setUserStatus, saveUser: saveAdminUser, adjustCredits, deleteUser } = useAdminUsers();
+    const { users, keyword, filters, page, pageSize, total, isLoading, detail, detailUserId, searchUsers, setFilter, changePage, changePageSize, resetFilters, refreshUsers, openDetail, closeDetail, setUserStatus, saveUser: saveAdminUser, adjustCredits, deleteUser, grantPackage,} = useAdminUsers();
     const [form] = Form.useForm<UserFormValues>();
     const pricingGroups = useConfigStore((state) => state.publicSettings?.modelChannel.pricing?.groups);
     const groupOptions = (pricingGroups?.length ? pricingGroups : defaultUserGroups).map((group) => ({
@@ -48,6 +48,11 @@ export default function AdminUsersPage() {
         delete userValue.credits;
         await saveAdminUser({ ...editingUser, ...userValue, password: value.password || undefined });
         setEditingUser(null);
+    };
+
+    const grantPlan = async (planKey: string) => {
+        if (!editingUser?.id) return;
+        await grantPackage(editingUser.id, planKey);
     };
 
     const saveCredits = async () => {
@@ -328,6 +333,15 @@ export default function AdminUsersPage() {
                                     </Form.Item>
                                 </Col>
                             </Row>
+                            <Divider style={{ margin: "16px 0 12px" }} />
+                            <Typography.Text strong>发放套餐</Typography.Text>
+                            <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 4, marginBottom: 10 }}>
+                                发放后立即生效，不扣用户余额；已有套餐会叠加时长与额度。
+                            </Typography.Paragraph>
+                            <Space wrap>
+                                <Button onClick={() => void grantPlan("trial")}>发放体验生图（¥1.9 / 7 天）</Button>
+                                <Button onClick={() => void grantPlan("daily")}>发放日常生图（¥9.9 / 28 天）</Button>
+                            </Space>
                         </>
                     ) : null}
                 </Form>

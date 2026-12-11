@@ -181,6 +181,7 @@ func New() *gin.Engine {
 	admin.POST("/users/:id/credits", func(c *gin.Context) {
 		handler.AdminAdjustUserCredits(c.Writer, c.Request, c.Param("id"))
 	})
+	admin.POST("/users/:id/packages", func(c *gin.Context) { handler.AdminGrantPackage(c.Writer, c.Request, c.Param("id")) })
 	admin.DELETE("/users/:id", func(c *gin.Context) {
 		handler.AdminDeleteUser(c.Writer, c.Request, c.Param("id"))
 	})
