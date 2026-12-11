@@ -339,8 +339,24 @@ export default function AdminUsersPage() {
                                 发放后立即生效，不扣用户余额；已有套餐会叠加时长与额度。
                             </Typography.Paragraph>
                             <Space wrap>
-                                <Button onClick={() => void grantPlan("trial")}>发放体验生图（¥1.9 / 7 天）</Button>
-                                <Button onClick={() => void grantPlan("daily")}>发放日常生图（¥9.9 / 28 天）</Button>
+                                <Popconfirm
+                                    title="确认发放体验生图？"
+                                    description={`将给 ${editingUser?.displayName || editingUser?.username || "该用户"} 发放体验生图（¥1.9 / 7 天），立即生效、不扣余额。`}
+                                    okText="发放"
+                                    cancelText="取消"
+                                    onConfirm={() => void grantPlan("trial")}
+                                >
+                                    <Button>发放体验生图（¥1.9 / 7 天）</Button>
+                                </Popconfirm>
+                                <Popconfirm
+                                    title="确认发放日常生图？"
+                                    description={`将给 ${editingUser?.displayName || editingUser?.username || "该用户"} 发放日常生图（¥9.9 / 28 天），立即生效、不扣余额。`}
+                                    okText="发放"
+                                    cancelText="取消"
+                                    onConfirm={() => void grantPlan("daily")}
+                                >
+                                    <Button>发放日常生图（¥9.9 / 28 天）</Button>
+                                </Popconfirm>
                             </Space>
                         </>
                     ) : null}
