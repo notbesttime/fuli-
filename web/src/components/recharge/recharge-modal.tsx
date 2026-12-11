@@ -14,7 +14,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { consoleText } from "@/lib/console-locale";
 import { useUserStore } from "@/stores/use-user-store";
-import { PackagePlans } from "@/components/profile/package-plans";
+import { fetchPackages, purchasePackage, type PackageList, type PackagePlan } from "@/services/api/packages";
 import styles from "./recharge.module.css";
 
 const formatNumber = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 4 });
@@ -35,9 +35,11 @@ export function RechargePanel() {
     const recharge = useMemo(() => normalizeRechargeSetting(publicSettings?.recharge), [publicSettings?.recharge]);
     const rate = Number(publicSettings?.modelChannel.pricing?.creditRate);
     const [tab, setTab] = useState("shop");
-    const [showTiers, setShowTiers] = useState(false);
-    const [packageOpen, setPackageOpen] = useState(false);
+    const [shopMode, setShopMode] = useState<"tiers" | "plans">("tiers");
     const [selectedTier, setSelectedTier] = useState<RechargeTier | null>(null);
+    const [selectedPlan, setSelectedPlan] = useState<string>("");
+    const [packages, setPackages] = useState<PackageList | null>(null);
+    const [buyingPlan, setBuyingPlan] = useState("");
     const tierGroupName = useId();
     const [redeeming, setRedeeming] = useState(false);
     const redeemInFlight = useRef(false);
@@ -93,6 +95,34 @@ export function RechargePanel() {
             .finally(() => { if (!canceled) setLoadingCreditLogs(false); });
         return () => { canceled = true; };
     }, [user?.id, accessToken, tab, creditPage, creditVersion]);
+
+    // 套餐数据只在切到套餐模式时按需加载。
+    useEffect(() => {
+        if (!user || !accessToken || shopMode !== "plans") return;
+        let canceled = false;
+        void fetchPackages(accessToken)
+            .then((result) => { if (!canceled) setPackages(result); })
+            .catch(() => { if (!canceled) setPackages(null); });
+        return () => { canceled = true; };
+    }, [user?.id, accessToken, shopMode]);
+
+    async function handleBuyPlan(planKey: string) {
+        if (!accessToken || buyingPlan) return;
+        setBuyingPlan(planKey);
+        try {
+            const result = await purchasePackage(accessToken, planKey);
+            const nextUser = (result as unknown as { user?: never }).user;
+            if (nextUser && useUserStore.getState().token === accessToken) setSession(accessToken, nextUser);
+            message.success(locale === "zh-CN" ? "购买成功，套餐已生效" : "Plan activated");
+            setSelectedPlan("");
+            const refreshed = await fetchPackages(accessToken);
+            setPackages(refreshed);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "购买失败");
+        } finally {
+            setBuyingPlan("");
+        }
+    }
 
     async function handleRedeem(values: { code: string }) {
         if (!accessToken || redeemInFlight.current || !recharge.enabled) return;
@@ -154,43 +184,76 @@ export function RechargePanel() {
                             } as CSSProperties}>
                                 {recharge.notice ? <Alert type="info" showIcon title={recharge.notice} /> : null}
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <Button type="primary" disabled={!recharge.enabled} onClick={() => setShowTiers((value) => !value)}>
-                                        {locale === "zh-CN" ? (showTiers ? "收起赞助档位" : "选择赞助档位") : (showTiers ? "Hide sponsorship tiers" : "Choose a sponsorship tier")}
-                                    </Button>
-                                    <Button onClick={() => setPackageOpen(true)}>{locale === "zh-CN" ? "选择套餐" : "Choose a plan"}</Button>
+                                    <Button type={shopMode === "tiers" ? "primary" : "default"} onClick={() => setShopMode("tiers")}>选择赞助档位</Button>
+                                    <Button type={shopMode === "plans" ? "primary" : "default"} onClick={() => setShopMode("plans")}>选择套餐</Button>
                                 </div>
-                                {showTiers ? <fieldset className={styles.tierFieldset} disabled={!recharge.enabled}>
-                                    <legend className={styles.tierLegend}>{locale === "zh-CN" ? "选择赞助档位" : "Choose a sponsorship tier"}</legend>
-                                    {recharge.tiers.length ? <div className={styles.tierGrid}>
-                                        {recharge.tiers.map((tier, index) => {
-                                            const isSelected = selected === tier;
-                                            const hot = tier.amount === 1 || tier.amount === 5;
-                                            return (
-                                                <label key={index} className={styles.tier + (hot ? " " + styles.tierHot : "")}>
-                                                    {hot ? <svg className={styles.flameBackdrop} viewBox="0 0 240 240" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                                                        <path fill="currentColor" d="M20 228C0 213 0 183 13 159C18 170 23 170 22 158C15 133 8 115 22 88C23 110 36 116 31 90C25 62 37 37 51 22C45 49 53 62 66 74C62 47 79 23 94 10C86 37 101 49 112 67C106 36 121 15 137 0C129 36 153 45 157 72C164 61 168 43 166 27C188 45 194 64 189 85C203 76 211 61 209 46C230 73 229 98 217 121C228 115 232 106 232 96C245 130 230 149 225 167C222 179 228 181 234 167C246 193 238 217 220 228Z" />
-                                                        <path className={styles.flameCore} d="M29 229C9 211 17 189 24 174C24 191 37 192 36 173C29 151 28 128 42 107C38 132 52 143 57 123C49 97 54 80 67 65C64 87 78 101 88 112C84 84 95 64 109 50C103 78 121 88 124 109C130 89 140 72 137 55C158 76 165 91 161 114C176 104 186 89 186 77C199 96 202 114 192 134C208 129 215 116 216 108C224 136 209 152 209 173C214 189 222 183 224 177C234 199 225 218 210 229Z" />
-                                                    </svg> : null}
-                                                    <input className={styles.tierInput} type="radio" name={tierGroupName} value={index} checked={isSelected} onChange={() => setSelectedTier(tier)} />
-                                                    <span className={styles.tierCard}>
-                                                        {hot ? <span className={styles.hotBadge}><Flame size={12} aria-hidden="true" />HOT</span> : null}
-                                                        <span className={styles.amount}><span>¥</span>{formatNumber(tier.amount)}</span>
-                                                        <span className={styles.credits}>
-                                                            {Number.isFinite(rate) && rate > 0 ? <>
-                                                                <strong>{formatNumber(tier.amount / rate)}</strong>
-                                                                <span>{t("common.currency")}</span>
-                                                            </> : <span>{locale === "zh-CN" ? "算力以兑换结果为准" : "Credits confirmed on redemption"}</span>}
+                                <fieldset className={styles.tierFieldset} disabled={!recharge.enabled || buyingPlan !== ""}>
+                                    <legend className={styles.tierLegend}>{shopMode === "tiers" ? "选择赞助档位" : "选择套餐"}</legend>
+                                    {shopMode === "tiers" ? (
+                                        recharge.tiers.length ? <div className={styles.tierGrid}>
+                                            {recharge.tiers.map((tier, index) => {
+                                                const isSelected = selected === tier;
+                                                const hot = tier.amount === 1 || tier.amount === 5;
+                                                return (
+                                                    <label key={index} className={styles.tier + (hot ? " " + styles.tierHot : "")}>
+                                                        {hot ? <svg className={styles.flameBackdrop} viewBox="0 0 240 240" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                                                            <path fill="currentColor" d="M20 228C0 213 0 183 13 159C18 170 23 170 22 158C15 133 8 115 22 88C23 110 36 116 31 90C25 62 37 37 51 22C45 49 53 62 66 74C62 47 79 23 94 10C86 37 101 49 112 67C106 36 121 15 137 0C129 36 153 45 157 72C164 61 168 43 166 27C188 45 194 64 189 85C203 76 211 61 209 46C230 73 229 98 217 121C228 115 232 106 232 96C245 130 230 149 225 167C222 179 228 181 234 167C246 193 238 217 220 228Z" />
+                                                            <path className={styles.flameCore} d="M29 229C9 211 17 189 24 174C24 191 37 192 36 173C29 151 28 128 42 107C38 132 52 143 57 123C49 97 54 80 67 65C64 87 78 101 88 112C84 84 95 64 109 50C103 78 121 88 124 109C130 89 140 72 137 55C158 76 165 91 161 114C176 104 186 89 186 77C199 96 202 114 192 134C208 129 215 116 216 108C224 136 209 152 209 173C214 189 222 183 224 177C234 199 225 218 210 229Z" />
+                                                        </svg> : null}
+                                                        <input className={styles.tierInput} type="radio" name={tierGroupName} value={index} checked={isSelected} onChange={() => setSelectedTier(tier)} />
+                                                        <span className={styles.tierCard}>
+                                                            {hot ? <span className={styles.hotBadge}><Flame size={12} aria-hidden="true" />HOT</span> : null}
+                                                            <span className={styles.amount}><span>¥</span>{formatNumber(tier.amount)}</span>
+                                                            <span className={styles.credits}>
+                                                                {Number.isFinite(rate) && rate > 0 ? <>
+                                                                    <strong>{formatNumber(tier.amount / rate)}</strong>
+                                                                    <span>{t("common.currency")}</span>
+                                                                </> : <span>{locale === "zh-CN" ? "算力以兑换结果为准" : "Credits confirmed on redemption"}</span>}
+                                                            </span>
+                                                            <span className={styles.selection}>
+                                                                <span className={styles.selectionMark} aria-hidden="true">{isSelected ? <Check size={12} strokeWidth={3} /> : null}</span>
+                                                                {isSelected ? (locale === "zh-CN" ? "已选择" : "Selected") : (locale === "zh-CN" ? "选择此档位" : "Select this tier")}
+                                                            </span>
                                                         </span>
-                                                        <span className={styles.selection}>
-                                                            <span className={styles.selectionMark} aria-hidden="true">{isSelected ? <Check size={12} strokeWidth={3} /> : null}</span>
-                                                            {isSelected ? (locale === "zh-CN" ? "已选择" : "Selected") : (locale === "zh-CN" ? "选择此档位" : "Select this tier")}
+                                                    </label>
+                                                );
+                                            })}
+                                        </div> : <Empty description={locale === "zh-CN" ? "暂无可选赞助档位，请联系管理员" : "No top-up tiers are available. Contact an administrator."} />
+                                    ) : (
+                                        (packages?.plans || []).length ? <div className={styles.tierGrid}>
+                                            {(packages?.plans || []).map((plan: PackagePlan) => {
+                                                const owned = (packages?.items || []).some((item) => !item.expired && item.planKey === plan.key);
+                                                const isSelected = selectedPlan === plan.key;
+                                                const total = plan.creditsPerPeriod * plan.periodCount;
+                                                return (
+                                                    <label key={plan.key} className={styles.tier}>
+                                                        <input className={styles.tierInput} type="radio" name={tierGroupName} value={plan.key} checked={isSelected} disabled={owned} onChange={() => setSelectedPlan(plan.key)} />
+                                                        <span className={styles.tierCard}>
+                                                            <span className={styles.amount}><span>¥</span>{formatNumber(plan.price)}</span>
+                                                            <span className={styles.credits}><strong>{plan.name}</strong></span>
+                                                            <span className={styles.credits}>
+                                                                {plan.periodCount <= 1
+                                                                    ? <span>{plan.validDays} 天 · 共 {formatNumber(total)} 算力点</span>
+                                                                    : <span>{plan.validDays} 天 · 每 {plan.periodDays} 天 {formatNumber(plan.creditsPerPeriod)}（共 {formatNumber(total)}）</span>}
+                                                            </span>
+                                                            <span className={styles.selection}>
+                                                                <span className={styles.selectionMark} aria-hidden="true">{isSelected ? <Check size={12} strokeWidth={3} /> : null}</span>
+                                                                {owned ? "有效期内" : isSelected ? "已选择" : "选择此套餐"}
+                                                            </span>
                                                         </span>
-                                                    </span>
-                                                </label>
-                                            );
-                                        })}
-                                    </div> : <Empty description={locale === "zh-CN" ? "暂无可选赞助档位，请联系管理员" : "No top-up tiers are available. Contact an administrator."} />}
-                                </fieldset> : null}
+                                                    </label>
+                                                );
+                                            })}
+                                        </div> : <Empty description={locale === "zh-CN" ? "暂无套餐" : "No plans available."} />
+                                    )}
+                                </fieldset>
+                                {shopMode === "plans" ? (
+                                    <Typography.Paragraph type="secondary" className="mb-0! text-xs">
+                                        套餐使用钱包余额支付，单独计费；仅限「GPT生图」分组调用，周期额度用完自动改扣钱包。
+                                    </Typography.Paragraph>
+                                ) : null}
+                                {shopMode === "tiers" ? (
+                                <>
                                 <Typography.Paragraph type="secondary" className="mb-0! text-xs">
                                     {locale === "zh-CN" ? "金额与预计算力按当前配置显示，实际结算价格以商品页面为准；购买后请在「兑换码」中兑换。" : "Amounts and estimated credits reflect the current configuration. The product page shows the final price; redeem your code here after purchase."}
                                 </Typography.Paragraph>
@@ -212,20 +275,36 @@ export function RechargePanel() {
                                         </div>
                                     )}
                                 </div>
+                                </>
+                                ) : null}
                                 <div className={styles.purchase}>
                                     <div className={styles.purchaseSummary} aria-live="polite" aria-atomic="true">
-                                        <Typography.Text strong>{selected ? (locale === "zh-CN" ? "已选 ¥" : "Selected ¥") + formatNumber(selected.amount) + (locale === "zh-CN" ? " 档位" : " tier") : selectedTier ? (locale === "zh-CN" ? "档位配置已更新，请重新选择" : "Top-up options changed. Please choose again.") : (locale === "zh-CN" ? "选择档位，前往购买" : "Choose a tier to purchase")}</Typography.Text>
-                                        <Typography.Text type={storeUrl ? "secondary" : "warning"}>
-                                            {selected ? (storeUrl ? (locale === "zh-CN" ? "将在新窗口打开此档位对应商品。" : "Opens the product for this tier in a new window.") : (locale === "zh-CN" ? "此档位暂未配置有效商品链接，请联系管理员。" : "No valid product link is configured for this tier. Contact an administrator.")) : selectedTier ? (locale === "zh-CN" ? "请重新选择当前档位后购买。" : "Select a current tier before purchasing.") : storeUrl ? (locale === "zh-CN" ? "也可直接在新窗口浏览小铺。" : "You can also browse the shop in a new window.") : (locale === "zh-CN" ? "暂未配置有效的小铺地址，请选择档位或使用已有兑换码。" : "No valid shop URL is configured. Choose a tier or redeem an existing code.")}
+                                        <Typography.Text strong>
+                                            {shopMode === "plans"
+                                                ? (selectedPlan ? "已选 " + (packages?.plans || []).find((p) => p.key === selectedPlan)?.name : "选择套餐，使用余额支付")
+                                                : (selected ? (locale === "zh-CN" ? "已选 ¥" : "Selected ¥") + formatNumber(selected.amount) + (locale === "zh-CN" ? " 档位" : " tier") : selectedTier ? (locale === "zh-CN" ? "档位配置已更新，请重新选择" : "Top-up options changed. Please choose again.") : (locale === "zh-CN" ? "选择档位，前往购买" : "Choose a tier to purchase"))}
+                                        </Typography.Text>
+                                        <Typography.Text type={shopMode === "plans" || storeUrl ? "secondary" : "warning"}>
+                                            {shopMode === "plans"
+                                                ? "套餐立即生效，从当前余额扣款。"
+                                                : (selected ? (storeUrl ? (locale === "zh-CN" ? "将在新窗口打开此档位对应商品。" : "Opens the product for this tier in a new window.") : (locale === "zh-CN" ? "此档位暂未配置有效商品链接，请联系管理员。" : "No valid product link is configured for this tier. Contact an administrator.")) : selectedTier ? (locale === "zh-CN" ? "请重新选择当前档位后购买。" : "Select a current tier before purchasing.") : storeUrl ? (locale === "zh-CN" ? "也可直接在新窗口浏览小铺。" : "You can also browse the shop in a new window.") : (locale === "zh-CN" ? "暂未配置有效的小铺地址，请选择档位或使用已有兑换码。" : "No valid shop URL is configured. Choose a tier or redeem an existing code."))}
                                         </Typography.Text>
                                     </div>
-                                    <Button type="primary" size="large" href={recharge.enabled && storeUrl ? storeUrl : undefined} target="_blank" rel="noopener noreferrer" disabled={!storeUrl || !recharge.enabled} icon={<ExternalLink size={16} />}>
-                                        {selected ? (locale === "zh-CN" ? "新窗口购买 ¥" : "Buy ¥") + formatNumber(selected.amount) + (locale === "zh-CN" ? " 档位" : " tier in new window") : (locale === "zh-CN" ? "新窗口打开小铺" : "Open shop in new window")}
-                                    </Button>
+                                    {shopMode === "plans" ? (
+                                        <Button type="primary" size="large" disabled={!selectedPlan || !!buyingPlan} loading={!!buyingPlan} onClick={() => void handleBuyPlan(selectedPlan)}>
+                                            {selectedPlan ? "立即购买" : "请先选择套餐"}
+                                        </Button>
+                                    ) : (
+                                        <Button type="primary" size="large" href={recharge.enabled && storeUrl ? storeUrl : undefined} target="_blank" rel="noopener noreferrer" disabled={!storeUrl || !recharge.enabled} icon={<ExternalLink size={16} />}>
+                                            {selected ? (locale === "zh-CN" ? "新窗口购买 ¥" : "Buy ¥") + formatNumber(selected.amount) + (locale === "zh-CN" ? " 档位" : " tier in new window") : (locale === "zh-CN" ? "新窗口打开小铺" : "Open shop in new window")}
+                                        </Button>
+                                    )}
                                 </div>
+                                {shopMode === "tiers" ? (
                                 <Typography.Paragraph type="secondary" className="mb-0! text-xs">
                                     {locale === "zh-CN" ? "外部支付订单不会同步到本站，也不会自动增加余额；到账以本站兑换或人工充值结果为准。" : "External orders are not synced or credited automatically; redeem the code here or contact support."}
                                 </Typography.Paragraph>
+                                ) : null}
                             </div>
                         ),
                     },
@@ -317,9 +396,6 @@ export function RechargePanel() {
                     },
                 ]}
             />
-            <Modal title="选择套餐" open={packageOpen} onCancel={() => setPackageOpen(false)} footer={null} width={640} destroyOnHidden>
-                <PackagePlans embedded />
-            </Modal>
         </div>
     );
 }

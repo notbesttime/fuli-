@@ -58,8 +58,8 @@
 }
 
 .tierHot .tierCard {
-    border-color: color-mix(in srgb, var(--recharge-hot) 55%, var(--recharge-border));
-    background: linear-gradient(145deg, color-mix(in srgb, var(--recharge-hot) 8%, var(--recharge-bg)), var(--recharge-bg) 70%);
+    border-color: var(--recharge-border);
+    background: var(--recharge-bg);
 }
 
 .tierInput:checked + .tierCard {
@@ -148,20 +148,25 @@
 
 .hotBadge {
     position: absolute;
-    top: -10px;
+    top: -9px;
     right: 12px;
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 4px 9px;
-    border: 1px solid var(--recharge-hot);
-    border-radius: 7px;
-    background: var(--recharge-hot-bg);
-    color: var(--recharge-hot-text);
-    font-size: 11px;
-    font-weight: 800;
+    padding: 3px 8px;
+    border: 1px solid var(--recharge-border);
+    border-radius: 6px;
+    background: var(--recharge-bg);
+    color: var(--recharge-muted);
+    font-size: 10px;
+    font-weight: 700;
     line-height: 1;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
+}
+
+/* 火焰只在选中时出现：label 内 svg 在 input 之前，用 :has() 反向判断。 */
+.tier:not(:has(.tierInput:checked)) .flameBackdrop {
+    display: none;
 }
 
 .flameBackdrop {
@@ -211,7 +216,7 @@
 
 @media (min-width: 640px) {
     .tierGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
-    .tierCard { min-height: 118px; padding: 16px 16px 14px; }
+    .tierCard { min-height: 132px; padding: 16px 16px 14px; }
 }
 
 @media (max-width: 420px) {
