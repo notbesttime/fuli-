@@ -157,11 +157,11 @@ export default function DashboardPage() {
                 const limit = Number(item.quotaLimit) || 0;
                 if (limit <= 0) return <span className="text-xs text-stone-500">无限制</span>;
                 const used = Math.max(0, Number(item.quotaUsed) || 0);
-                const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
-                const barColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
                 const left = Math.max(0, limit - used);
+                const percent = Math.max(0, Math.min(100, Math.round((left / limit) * 1000) / 10));
+                const barColor = percent > 60 ? "#52c41a" : percent >= 10 ? "#faad14" : "#f5222d";
                 return (
-                    <span className={cn("inline-flex flex-col gap-1", percent >= 90 && "text-red-600")}>
+                    <span className={cn("inline-flex flex-col gap-1", percent < 10 && "text-red-600")}>
                         <span className="text-xs">${formatCredits(left)} <span className="text-stone-500">${formatCredits(limit)}</span></span>
                         <span className="h-1 w-20 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
                             <span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: barColor }} />

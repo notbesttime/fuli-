@@ -12,7 +12,8 @@ import styles from "@/components/recharge/recharge.module.css";
 const formatCredits = (value: number) => "¥" + (Number(value) || 0).toLocaleString("zh-CN", { maximumFractionDigits: 4 });
 const formatDateTime = (value: string) => (value && dayjs(value).isValid() ? dayjs(value).format("YYYY-MM-DD HH:mm") : "—");
 // 进度条按已用比例变色：未满 40% 绿、40% 起黄、90% 起红。
-const usageColor = (percent: number) => (percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a");
+// 进度条按「剩余」比例填充：满额度时满格绿色，消耗越多越短并变黄/红。
+const remainingColor = (leftPercent: number) => (leftPercent > 60 ? "#52c41a" : leftPercent >= 10 ? "#faad14" : "#f5222d");
 
 const planSummary = (plan: PackagePlan) => {
     const total = plan.creditsPerPeriod * plan.periodCount;
@@ -160,7 +161,7 @@ export function PackagePlans({ embedded = false }: { embedded?: boolean }) {
                     {active.length ? (
                         <div className="space-y-3">
                             {active.map((item) => {
-                                const percent = item.periodCredits > 0 ? Math.min(100, Math.round((item.periodUsed / item.periodCredits) * 1000) / 10) : 0;
+                                const percent = item.periodCredits > 0 ? Math.max(0, Math.min(100, Math.round((item.periodLeft / item.periodCredits) * 1000) / 10)) : 0;
                                 return (
                                     <div key={item.id} className="rounded-lg border border-stone-200 p-3 dark:border-stone-800">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -173,7 +174,7 @@ export function PackagePlans({ embedded = false }: { embedded?: boolean }) {
                                         <div className="mt-1 text-xs text-stone-500">过期时间 {formatDateTime(item.expiresAt)}</div>
                                         <div className="mt-3 flex items-center gap-3">
                                             <span className="h-1.5 w-full max-w-56 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
-                                                <span className="block h-full rounded-full transition-all" style={{ width: percent + "%", backgroundColor: usageColor(percent) }} />
+                                                <span className="block h-full rounded-full transition-all" style={{ width: percent + "%", backgroundColor: remainingColor(percent) }} />
                                             </span>
                                             <span className="shrink-0 text-xs tabular-nums">剩余 {formatCredits(item.periodLeft)} / {formatCredits(item.periodCredits)}</span>
                                         </div>

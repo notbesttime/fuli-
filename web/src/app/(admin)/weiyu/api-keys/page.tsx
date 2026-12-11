@@ -87,11 +87,12 @@ export default function AdminAPIKeysPage() {
                 const limit = Number(item.quotaLimit) || 0;
                 if (limit <= 0) return <Tag>无限制</Tag>;
                 const used = Math.max(0, Number(item.quotaUsed) || 0);
-                const percent = Math.min(100, Math.round((used / limit) * 1000) / 10);
-                const strokeColor = percent >= 90 ? "#f5222d" : percent >= 40 ? "#faad14" : "#52c41a";
+                const left = Math.max(0, limit - used);
+                const percent = Math.max(0, Math.min(100, Math.round((left / limit) * 1000) / 10));
+                const strokeColor = percent > 60 ? "#52c41a" : percent >= 10 ? "#faad14" : "#f5222d";
                 return (
                     <Flex vertical gap={2} style={{ minWidth: 150 }}>
-                        <Typography.Text type={percent >= 90 ? "danger" : undefined} style={{ fontSize: 12 }}>
+                        <Typography.Text type={percent < 10 ? "danger" : undefined} style={{ fontSize: 12 }}>
                             已用 {formatQuota(used)} / {formatQuota(limit)}
                         </Typography.Text>
                         <Progress percent={percent} showInfo={false} size="small" strokeColor={strokeColor} />
