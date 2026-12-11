@@ -82,6 +82,45 @@ func DeleteRevokedUserAPIKey(id, userID string) (bool, error) {
 	return result.RowsAffected > 0, nil
 }
 
+// BulkDeleteRevokedUserAPIKeys 批量物理删除已停用的密钥；启用中或不属于该用户的 ID 会被跳过并返回。
+func BulkDeleteRevokedUserAPIKeys(ids []string, userID string) (int64, []string, error) {
+	db, err := DB()
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(ids) == 0 {
+		return 0, nil, nil
+	}
+	var keys []model.APIKey
+	if err := db.Select("id", "active").Where("id IN ? AND user_id = ?", ids, userID).Find(&keys).Error; err != nil {
+		return 0, nil, err
+	}
+	owned := make(map[string]bool, len(keys))
+	deletable := make([]string, 0, len(keys))
+	skipped := make([]string, 0, len(ids))
+	for _, key := range keys {
+		owned[key.ID] = true
+		if key.Active {
+			skipped = append(skipped, key.ID)
+			continue
+		}
+		deletable = append(deletable, key.ID)
+	}
+	for _, id := range ids {
+		if !owned[id] {
+			skipped = append(skipped, id)
+		}
+	}
+	if len(deletable) == 0 {
+		return 0, skipped, nil
+	}
+	result := db.Where("id IN ? AND user_id = ? AND active = ?", deletable, userID, false).Delete(&model.APIKey{})
+	if result.Error != nil {
+		return 0, nil, result.Error
+	}
+	return result.RowsAffected, skipped, nil
+}
+
 // ListAdminAPIKeys 后台分页查询全站 API Key，联表带出用户名，不返回密钥哈希。
 func ListAdminAPIKeys(q model.Query) ([]model.AdminAPIKey, int64, error) {
 	db, err := DB()

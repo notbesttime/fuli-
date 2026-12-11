@@ -78,3 +78,26 @@ func RevokeUserAPIKey(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	OK(w, map[string]string{"action": action})
 }
+
+// BulkDeleteUserAPIKeys 批量删除已停用的密钥。
+func BulkDeleteUserAPIKeys(w http.ResponseWriter, r *http.Request) {
+	user, ok := service.UserFromContext(r.Context())
+	if !ok {
+		FailWithStatus(w, http.StatusUnauthorized, "未登录或权限不足")
+		return
+	}
+	var input struct {
+		IDs []string `json:"ids"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&input); err != nil {
+		Fail(w, "请求参数无效")
+		return
+	}
+	result, err := service.BulkRemoveAPIKeys(input.IDs, user.ID)
+	if err != nil {
+		FailError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	OK(w, result)
+}

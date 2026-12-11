@@ -19,7 +19,7 @@ import { CreditSymbol } from "@/constant/credits";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { consoleText } from "@/lib/console-locale";
 import { fetchCreditOverview, type CreditLog, type CreditOverview } from "@/services/api/credits";
-import { createApiKey, fetchApiKeys, revokeApiKey, updateApiKey, type ApiKeySummary } from "@/services/api/api-keys";
+import { bulkDeleteApiKeys, createApiKey, fetchApiKeys, revokeApiKey, updateApiKey, type ApiKeySummary } from "@/services/api/api-keys";
 import { useConsolePreferences } from "@/stores/use-console-preferences";
 import { useUserStore } from "@/stores/use-user-store";
 import { useConfigStore } from "@/stores/use-config-store";
@@ -73,6 +73,8 @@ export default function DashboardPage() {
     const [editModels, setEditModels] = useState<string[]>([]);
     const [editIPs, setEditIPs] = useState("");
     const [keySaving, setKeySaving] = useState(false);
+    const [selectedKeyIds, setSelectedKeyIds] = useState<string[]>([]);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
 
     const load = useCallback(async () => {
         if (!accessToken) return;
@@ -305,6 +307,25 @@ export default function DashboardPage() {
         }
     }
 
+    async function bulkDelete() {
+        if (!accessToken || bulkDeleting || !selectedKeyIds.length) return;
+        setBulkDeleting(true);
+        setKeysError("");
+        try {
+            const result = await bulkDeleteApiKeys(accessToken, selectedKeyIds);
+            const removed = new Set(selectedKeyIds);
+            setKeys((list) => list.filter((item) => !removed.has(item.id) || item.active));
+            setSelectedKeyIds([]);
+            await loadKeys();
+            const skipped = result.skipped?.length ?? 0;
+            message.success(locale === "zh-CN" ? `已删除 ${result.deleted} 个密钥` + (skipped ? `，${skipped} 个启用中已跳过` : "") : `Deleted ${result.deleted} keys`);
+        } catch (reason) {
+            setKeysError(reason instanceof Error ? reason.message : "批量删除失败");
+        } finally {
+            setBulkDeleting(false);
+        }
+    }
+
     async function deleteKey(id: string) {
         if (!accessToken || revokingId) return;
         const target = keys.find((item) => item.id === id);
@@ -401,7 +422,20 @@ export default function DashboardPage() {
                                 {keysError ? <Alert className="mb-4" type="error" showIcon title={keysError} action={<Button size="small" onClick={() => void loadKeys()}>{t("wallet.retry")}</Button>} /> : null}
                                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                                     <div><h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{t("dashboard.apiKeys")}</h2><p className="mt-1 text-xs text-stone-500">{t("dashboard.apiKeysEmpty")}</p></div>
+                                    <span className="flex flex-wrap items-center gap-2">
                                     <Button type="primary" icon={<Plus size={15} />} onClick={() => { setKeyGroups([selectedGroup]); setKeyProvider("openai"); setKeySmartRoute(false); setKeyExpiryMode("never"); setKeyCustomExpiry(null); setKeyQuantity(1); setKeyUnlimitedQuota(true); setKeyQuotaLimit(1); setKeyAllowedModels([]); setKeyAllowedIPs(""); setKeyModalOpen(true); }}>{t("dashboard.apiKeyCreate")}</Button>
+                                    {selectedKeyIds.length ? (
+                                        <Popconfirm
+                                            title={`确定删除选中的 ${selectedKeyIds.length} 个已停用密钥？删除后不可恢复。`}
+                                            okText="删除"
+                                            cancelText="取消"
+                                            okButtonProps={{ danger: true, loading: bulkDeleting }}
+                                            onConfirm={() => void bulkDelete()}
+                                        >
+                                            <Button danger icon={<Trash2 size={15} />} loading={bulkDeleting}>删除所选（{selectedKeyIds.length}）</Button>
+                                        </Popconfirm>
+                                    ) : null}
+                                    </span>
                                 </div>
                                 {keysLoading ? <Skeleton active paragraph={{ rows: 3 }} /> : keys.length ? (
                                     <Table<ApiKeySummary>
@@ -412,6 +446,11 @@ export default function DashboardPage() {
                                         scroll={{ x: 950 }}
                                         locale={{ emptyText: t("dashboard.apiKeyEmpty") }}
                                         columns={keyColumns}
+                                        rowSelection={{
+                                            selectedRowKeys: selectedKeyIds,
+                                            onChange: (keysSelected) => setSelectedKeyIds(keysSelected as string[]),
+                                            getCheckboxProps: (record) => ({ disabled: record.active, name: record.name }),
+                                        }}
                                     />
                                 ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("dashboard.apiKeyEmpty")} />}
                                 <Modal

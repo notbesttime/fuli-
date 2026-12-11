@@ -373,6 +373,45 @@ func RemoveAPIKey(id, userID string) (string, error) {
 	return "deleted", nil
 }
 
+// MaxBulkDeleteAPIKeys 单次批量删除上限，防止误操作一次清空。
+const MaxBulkDeleteAPIKeys = 100
+
+// BulkRemoveAPIKeysResult 批量删除结果。
+type BulkRemoveAPIKeysResult struct {
+	Deleted int      `json:"deleted"`
+	Skipped []string `json:"skipped"`
+}
+
+// BulkRemoveAPIKeys 批量删除已停用的密钥；启用中或不属于该用户的 ID 会被跳过。
+func BulkRemoveAPIKeys(ids []string, userID string) (BulkRemoveAPIKeysResult, error) {
+	result := BulkRemoveAPIKeysResult{Skipped: []string{}}
+	unique := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return result, safeMessageError{message: "请选择要删除的密钥"}
+	}
+	if len(unique) > MaxBulkDeleteAPIKeys {
+		return result, safeMessageError{message: "一次最多删除 100 个密钥"}
+	}
+	deleted, skipped, err := repository.BulkDeleteRevokedUserAPIKeys(unique, userID)
+	if err != nil {
+		return result, err
+	}
+	result.Deleted = int(deleted)
+	if len(skipped) > 0 {
+		result.Skipped = skipped
+	}
+	return result, nil
+}
+
 // DeleteRevokedAPIKey 删除已停用的密钥，避免列表堆积。启用中的密钥必须先停用。
 func DeleteRevokedAPIKey(id, userID string) error {
 	id = strings.TrimSpace(id)

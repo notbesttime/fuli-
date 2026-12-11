@@ -72,6 +72,10 @@ export async function updateApiKey(token: string, id: string, payload: UpdateApi
     return apiPut<{ updated: boolean }>(`/api/v1/api-keys/${encodeURIComponent(id)}`, payload, token);
 }
 
+export async function bulkDeleteApiKeys(token: string, ids: string[]) {
+    return apiPost<{ deleted: number; skipped: string[] }>("/api/v1/api-keys/bulk-delete", { ids }, token);
+}
+
 export async function revokeApiKey(token: string, id: string) {
     return apiDelete<void>("/api/v1/api-keys/" + encodeURIComponent(id), token);
 }
