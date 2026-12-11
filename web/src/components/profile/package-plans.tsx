@@ -15,10 +15,16 @@ const formatDateTime = (value: string) => (value && dayjs(value).isValid() ? day
 // 进度条按「剩余」比例填充：满额度时满格绿色，消耗越多越短并变黄/红。
 const remainingColor = (leftPercent: number) => (leftPercent > 60 ? "#52c41a" : leftPercent >= 10 ? "#faad14" : "#f5222d");
 
-const planSummary = (plan: PackagePlan) => {
+const planCreditsText = (plan: PackagePlan) => {
     const total = plan.creditsPerPeriod * plan.periodCount;
-    if (plan.periodCount <= 1) return "有效期 " + plan.validDays + " 天 · 共 " + formatCredits(total) + " 额度";
-    return "有效期 " + plan.validDays + " 天 · 每 " + plan.periodDays + " 天 " + formatCredits(plan.creditsPerPeriod) + "（共 " + formatCredits(total) + "）· 当周用完不累计";
+    if (plan.periodCount <= 1) return "共 " + formatCredits(total) + " 算力点";
+    return "每 " + plan.periodDays + " 天 " + formatCredits(plan.creditsPerPeriod) + " 算力点（共 " + formatCredits(total) + "）";
+};
+
+const planMetaText = (plan: PackagePlan) => {
+    const parts = ["有效期 " + plan.validDays + " 天", "仅限 GPT生图 分组"];
+    if (plan.periodCount > 1) parts.push("当周用完不累计");
+    return parts.join(" · ");
 };
 
 // 套餐卡片：与充值档位共用同一套样式，避免两套 UI 割裂。
@@ -32,7 +38,8 @@ export function PackagePlanCards({ plans, ownedKeys, buying, onBuy }: { plans: P
                         <div className={styles.tierCard}>
                             <span className={styles.amount}><span>¥</span>{plan.price}</span>
                             <span className={styles.credits}><strong>{plan.name}</strong></span>
-                            <span className={styles.planNote}>{planSummary(plan)}</span>
+                            <span className={styles.planCredits}>{planCreditsText(plan)}</span>
+                            <span className={styles.planMeta}>{planMetaText(plan)}</span>
                             <span className={styles.selection}>
                                 <Button type="primary" size="small" loading={buying === plan.key} onClick={() => onBuy(plan.key)}>
                                     {active ? "续费 / 叠加" : "购买"}

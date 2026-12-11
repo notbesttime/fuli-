@@ -230,10 +230,13 @@ export function RechargePanel() {
                                                         <span className={styles.tierCard}>
                                                             <span className={styles.amount}><span>¥</span>{formatNumber(plan.price)}</span>
                                                             <span className={styles.credits}><strong>{plan.name}</strong></span>
-                                                            <span className={styles.credits}>
+                                                            <span className={styles.planCredits}>
                                                                 {plan.periodCount <= 1
-                                                                    ? <span>{plan.validDays} 天 · 共 {formatNumber(total)} 算力点</span>
-                                                                    : <span>{plan.validDays} 天 · 每 {plan.periodDays} 天 {formatNumber(plan.creditsPerPeriod)}（共 {formatNumber(total)}）</span>}
+                                                                    ? "共 " + formatNumber(total) + " 算力点"
+                                                                    : "每 " + plan.periodDays + " 天 " + formatNumber(plan.creditsPerPeriod) + " 算力点（共 " + formatNumber(total) + "）"}
+                                                            </span>
+                                                            <span className={styles.planMeta}>
+                                                                有效期 {plan.validDays} 天 · 仅限 GPT生图 分组{plan.periodCount > 1 ? " · 当周用完不累计" : ""}
                                                             </span>
                                                             <span className={styles.selection}>
                                                                 <span className={styles.selectionMark} aria-hidden="true">{isSelected ? <Check size={12} strokeWidth={3} /> : null}</span>

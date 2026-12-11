@@ -231,6 +231,23 @@
     .tier:hover .tierCard { transform: none; }
 }
 
+.planCredits {
+    display: block;
+    margin-top: 6px;
+    color: var(--recharge-text);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.planMeta {
+    display: block;
+    margin-top: 4px;
+    color: var(--recharge-muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
 .planNote {
     color: var(--recharge-muted);
     font-size: 12px;

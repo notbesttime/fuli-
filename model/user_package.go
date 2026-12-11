@@ -24,7 +24,7 @@ type PackagePlan struct {
 
 // PackagePlans 全部可购套餐。1 元 = 1 算力点（creditRate = 1）。
 var PackagePlans = []PackagePlan{
-	{Key: PackagePlanTrial, Name: "体验生图", Price: 1.9, ValidDays: 7, PeriodDays: 7, CreditsPerPeriod: 1.9, PeriodCount: 1},
+	{Key: PackagePlanTrial, Name: "体验生图", Price: 1.9, ValidDays: 7, PeriodDays: 7, CreditsPerPeriod: 2, PeriodCount: 1},
 	{Key: PackagePlanDaily, Name: "日常生图", Price: 9.9, ValidDays: 28, PeriodDays: 7, CreditsPerPeriod: 3, PeriodCount: 4},
 }
 
