@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -556,6 +557,86 @@ func modelPriceTierForPrompt(tiers []model.ModelPriceTier, promptTokens int) (mo
 	return sorted[len(sorted)-1], true
 }
 
+// modelTimeNow 是时段定价取当前时间的入口，测试可替换成固定时间。
+var modelTimeNow = time.Now
+
+// modelTimePriceSet 返回 now 时刻应使用的时段价格，第二个返回值表示是否启用了时段定价。
+func modelTimePriceSet(config *model.ModelTimePricing, now time.Time) (model.ModelPriceSet, bool) {
+	if config == nil || !config.Enabled {
+		return model.ModelPriceSet{}, false
+	}
+	location := time.Local
+	if name := strings.TrimSpace(config.Timezone); name != "" {
+		if loaded, err := time.LoadLocation(name); err == nil {
+			location = loaded
+		}
+	}
+	moment := now.In(location)
+	if len(config.Weekdays) > 0 {
+		// time.Weekday 里周日是 0，这里统一成 1=周一 … 7=周日。
+		weekday := int(moment.Weekday())
+		if weekday == 0 {
+			weekday = 7
+		}
+		matched := false
+		for _, item := range config.Weekdays {
+			if item == weekday {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return config.OffPeak, true
+		}
+	}
+	clock := moment.Hour()*60 + moment.Minute()
+	for _, window := range config.PeakWindows {
+		start, startOK := modelClockMinutes(window.Start)
+		end, endOK := modelClockMinutes(window.End)
+		if !startOK || !endOK || end <= start {
+			continue
+		}
+		if clock >= start && clock < end {
+			return config.Peak, true
+		}
+	}
+	return config.OffPeak, true
+}
+
+// modelClockMinutes 把 "HH:MM" 解析成当日分钟数。
+func modelClockMinutes(value string) (int, bool) {
+	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
+	if len(parts) != 2 {
+		return 0, false
+	}
+	hour, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil || hour < 0 || hour > 24 {
+		return 0, false
+	}
+	minute, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil || minute < 0 || minute > 59 {
+		return 0, false
+	}
+	return hour*60 + minute, true
+}
+
+// applyModelTimePriceSet 用时段价覆盖基础价，字段为 0 表示沿用基础价。
+func applyModelTimePriceSet(base [4]float64, prices model.ModelPriceSet) [4]float64 {
+	if prices.Input > 0 {
+		base[0] = prices.Input
+	}
+	if prices.Output > 0 {
+		base[1] = prices.Output
+	}
+	if prices.Cache > 0 {
+		base[2] = prices.Cache
+	}
+	if prices.CacheWrite > 0 {
+		base[3] = prices.CacheWrite
+	}
+	return base
+}
+
 func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTokens int) (TokenPrices, error) {
 	snapshot, ok := ctx.Value(modelGroupContextKey{}).(modelGroupSnapshot)
 	if !ok {
@@ -610,6 +691,11 @@ func resolveTokenPricesInContext(ctx context.Context, modelName string, promptTo
 				cacheWrite = tier.CacheWritePrice
 			}
 		}
+	}
+	// 时段价优先于档位价：只覆盖配置了非 0 的字段。
+	if windowPrices, active := modelTimePriceSet(cost.TimePricing, modelTimeNow()); active {
+		resolved := applyModelTimePriceSet([4]float64{input, output, cache, cacheWrite}, windowPrices)
+		input, output, cache, cacheWrite = resolved[0], resolved[1], resolved[2], resolved[3]
 	}
 	if input <= 0 || output <= 0 {
 		return TokenPrices{}, safeMessageError{message: "模型未开放"}

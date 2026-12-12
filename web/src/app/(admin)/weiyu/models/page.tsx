@@ -2,10 +2,10 @@
 
 import { DeleteOutlined, EditOutlined, HolderOutlined, MinusCircleOutlined, PlusOutlined, ReloadOutlined, SyncOutlined, UndoOutlined } from "@ant-design/icons";
 import { ProTable, type ProColumns } from "@ant-design/pro-components";
-import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Tabs, Tag, theme, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Tabs, Tag, theme, Tooltip, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { AdminBillingMode, AdminModelCost, AdminModelGroup } from "@/services/api/admin";
+import type { AdminBillingMode, AdminModelCost, AdminModelGroup, AdminModelPriceSet, AdminModelTimePricing } from "@/services/api/admin";
 import { useAdminModels } from "./use-admin-models";
 
 const billingModeLabels: Record<string, string> = { image: "按张", second: "按秒", request: "按次", token: "按量计费" };
@@ -18,9 +18,21 @@ const billingModeOptions = [
 // 常用模型标签：下拉直接选，也可以继续手动输入新标签。
 const modelTagPresets = ["图像", "视频", "文本", "音频", "多模态", "可识图", "推理", "代码", "通用", "旗舰", "快速", "低价", "长文本", "中文", "工具调用"];
 const modelTagOptions = modelTagPresets.map((tag) => ({ label: tag, value: tag }));
+// 时段定价的星期选项，1=周一 … 7=周日，与后端口径一致。
+const weekdayOptions = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((label, index) => ({ label, value: index + 1 }));
+// 时段定价里可配置的四项价格。
+const timePriceFields: { key: keyof CostPriceSetValues; label: string }[] = [
+    { key: "input", label: "输入" },
+    { key: "output", label: "输出" },
+    { key: "cache", label: "缓存读" },
+    { key: "cacheWrite", label: "缓存写" },
+];
 
 type CostTierValues = { key?: string; description?: string; maxInputTokens?: number; inputPrice?: number; outputPrice?: number; cachePrice?: number; cacheWritePrice?: number };
-type CostFormValues = { tiers: CostTierValues[]; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number; officialInputPrice?: number; officialOutputPrice?: number; officialCachePrice?: number; officialCacheWritePrice?: number };
+type CostWindowValues = { start?: string; end?: string };
+type CostPriceSetValues = { input?: number; output?: number; cache?: number; cacheWrite?: number };
+type CostTimePricingValues = { enabled?: boolean; timezone?: string; weekdays?: number[]; peakWindows?: CostWindowValues[]; peak?: CostPriceSetValues; offPeak?: CostPriceSetValues };
+type CostFormValues = { tiers: CostTierValues[]; timePricing: CostTimePricingValues; model: string[] | string; resolution: string; billingMode: AdminBillingMode; price: number; credits: number; vendor: string; tags: string[]; desc: string; releaseDate: string; order: number; inputPrice: number; outputPrice: number; cachePrice: number; cacheWritePrice: number; officialInputPrice?: number; officialOutputPrice?: number; officialCachePrice?: number; officialCacheWritePrice?: number };
 
 export default function AdminModelsPage() {
     const { costs, groups, creditRate, currency, modelOptions, channelModels, availableModels, defaults, isLoading, isSaving, unitsFor, saveCosts, savePricing, saveDefaults, saveAvailableModels } = useAdminModels();
@@ -132,6 +144,14 @@ export default function AdminModelsPage() {
             officialCachePrice: Number(cost?.officialCachePrice) || undefined,
             officialCacheWritePrice: Number(cost?.officialCacheWritePrice) || undefined,
             tiers: (cost?.tiers || []).map((tier) => ({ ...tier })),
+            timePricing: {
+                enabled: Boolean(cost?.timePricing?.enabled),
+                timezone: cost?.timePricing?.timezone || "",
+                weekdays: cost?.timePricing?.weekdays || [],
+                peakWindows: (cost?.timePricing?.peakWindows || []).map((window) => ({ ...window })),
+                peak: { ...(cost?.timePricing?.peak || {}) },
+                offPeak: { ...(cost?.timePricing?.offPeak || {}) },
+            },
         });
         setCostEditing({ index });
     };
@@ -139,6 +159,26 @@ export default function AdminModelsPage() {
     const submitCost = async () => {
         const values = await costForm.validateFields();
         const price = Math.max(0, Number(values.price) || 0);
+        const timePricingValues = values.timePricing || {};
+        const toPriceSet = (source?: CostPriceSetValues): AdminModelPriceSet => ({
+            input: Math.max(0, Number(source?.input) || 0),
+            output: Math.max(0, Number(source?.output) || 0),
+            cache: Math.max(0, Number(source?.cache) || 0),
+            cacheWrite: Math.max(0, Number(source?.cacheWrite) || 0),
+        });
+        // 未启用时不写入 timePricing，保持已有配置干净。
+        const timePricing: AdminModelTimePricing | undefined = timePricingValues.enabled
+            ? {
+                  enabled: true,
+                  timezone: (timePricingValues.timezone || "").trim(),
+                  weekdays: (timePricingValues.weekdays || []).map((day) => Number(day)).filter((day) => day >= 1 && day <= 7),
+                  peakWindows: (timePricingValues.peakWindows || [])
+                      .map((window) => ({ start: (window.start || "").trim(), end: (window.end || "").trim() }))
+                      .filter((window) => window.start && window.end),
+                  peak: toPriceSet(timePricingValues.peak),
+                  offPeak: toPriceSet(timePricingValues.offPeak),
+              }
+            : undefined;
         const modelName = (Array.isArray(values.model) ? values.model[0] : values.model) || "";
         const next: AdminModelCost = {
             model: String(modelName).trim(),
@@ -170,6 +210,7 @@ export default function AdminModelsPage() {
                     cacheWritePrice: Math.max(0, Number(tier.cacheWritePrice) || 0),
                 }))
                 .filter((tier) => tier.key),
+            timePricing,
         };
         const list = costEditing?.index === null || costEditing?.index === undefined ? [...rows, next] : rows.map((item, index) => (index === costEditing.index ? next : item));
         setHistory((prev) => [...prev.slice(-9), rows.map((item) => ({ ...item }))]);
@@ -603,6 +644,69 @@ export default function AdminModelsPage() {
                         <Col span={8}>
                             <Form.Item name="officialCacheWritePrice" label="实际缓存写价（留空=标准价）">
                                 <InputNumber min={0} step={0.00001} style={{ width: "100%" }} placeholder="留空=用标准价" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={24}>
+                            <Form.Item label="时段定价（可选）" extra="例如 DeepSeek 的高峰 / 空闲价：命中高峰时段按「高峰价」计费，其余时间按「空闲价」；某项价格填 0 表示沿用上面的基础价。时段价优先于动态档位价。">
+                                <Flex vertical gap={10}>
+                                    <Flex gap={12} align="center" wrap>
+                                        <Form.Item name={["timePricing", "enabled"]} valuePropName="checked" style={{ marginBottom: 0 }}>
+                                            <Switch checkedChildren="启用" unCheckedChildren="关闭" />
+                                        </Form.Item>
+                                        <Form.Item name={["timePricing", "weekdays"]} style={{ marginBottom: 0 }}>
+                                            <Select mode="multiple" allowClear placeholder="高峰生效星期（留空=每天）" options={weekdayOptions} style={{ minWidth: 260 }} />
+                                        </Form.Item>
+                                        <Form.Item name={["timePricing", "timezone"]} style={{ marginBottom: 0 }}>
+                                            <Input placeholder="时区，默认 Asia/Shanghai" style={{ width: 210 }} />
+                                        </Form.Item>
+                                    </Flex>
+                                    <Form.List name={["timePricing", "peakWindows"]}>
+                                        {(fields, { add, remove }) => (
+                                            <Flex vertical gap={6}>
+                                                {fields.map(({ key, name, ...restField }) => (
+                                                    <Flex key={key} gap={8} align="center">
+                                                        <Form.Item {...restField} name={[name, "start"]} label="高峰起" style={{ marginBottom: 0 }}>
+                                                            <Input placeholder="09:00" style={{ width: 90 }} />
+                                                        </Form.Item>
+                                                        <Form.Item {...restField} name={[name, "end"]} label="高峰止" style={{ marginBottom: 0 }}>
+                                                            <Input placeholder="12:00" style={{ width: 90 }} />
+                                                        </Form.Item>
+                                                        <Button type="text" danger icon={<MinusCircleOutlined />} onClick={() => remove(name)} />
+                                                    </Flex>
+                                                ))}
+                                                <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ start: "09:00", end: "12:00" })}>
+                                                    添加高峰时段
+                                                </Button>
+                                            </Flex>
+                                        )}
+                                    </Form.List>
+                                    <Row gutter={8}>
+                                        <Col span={12}>
+                                            <Typography.Text type="secondary">高峰价（元 / 百万 tokens）</Typography.Text>
+                                            <Row gutter={6}>
+                                                {timePriceFields.map((field) => (
+                                                    <Col span={6} key={`peak-${field.key}`}>
+                                                        <Form.Item name={["timePricing", "peak", field.key]} label={field.label} style={{ marginBottom: 0 }}>
+                                                            <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
+                                                        </Form.Item>
+                                                    </Col>
+                                                ))}
+                                            </Row>
+                                        </Col>
+                                        <Col span={12}>
+                                            <Typography.Text type="secondary">空闲价（元 / 百万 tokens）</Typography.Text>
+                                            <Row gutter={6}>
+                                                {timePriceFields.map((field) => (
+                                                    <Col span={6} key={`offpeak-${field.key}`}>
+                                                        <Form.Item name={["timePricing", "offPeak", field.key]} label={field.label} style={{ marginBottom: 0 }}>
+                                                            <InputNumber min={0} step={0.00001} style={{ width: "100%" }} />
+                                                        </Form.Item>
+                                                    </Col>
+                                                ))}
+                                            </Row>
+                                        </Col>
+                                    </Row>
+                                </Flex>
                             </Form.Item>
                         </Col>
                         <Col span={24}>

@@ -335,6 +335,27 @@ export type AdminModelPriceTier = {
     cacheWritePrice?: number;
 };
 
+export type AdminModelPriceSet = {
+    input?: number;
+    output?: number;
+    cache?: number;
+    cacheWrite?: number;
+};
+
+export type AdminModelPriceWindow = {
+    start: string;
+    end: string;
+};
+
+export type AdminModelTimePricing = {
+    enabled: boolean;
+    timezone?: string;
+    weekdays?: number[];
+    peakWindows?: AdminModelPriceWindow[];
+    peak?: AdminModelPriceSet;
+    offPeak?: AdminModelPriceSet;
+};
+
 export type AdminModelCost = {
     model: string;
     resolution?: string;
@@ -351,6 +372,8 @@ export type AdminModelCost = {
     officialCachePrice?: number;
     officialCacheWritePrice?: number;
     tiers?: AdminModelPriceTier[];
+    // 时段定价（如 DeepSeek 高峰 / 空闲价）；价格字段为 0 时沿用基础价。
+    timePricing?: AdminModelTimePricing;
     vendor?: string;
     tags?: string[];
     desc?: string;

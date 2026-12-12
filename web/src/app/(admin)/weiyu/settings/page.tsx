@@ -1555,6 +1555,8 @@ function normalizeModelCosts(items: Partial<AdminSettings["public"]["modelChanne
                 officialCachePrice: item.officialCachePrice,
                 officialCacheWritePrice: item.officialCacheWritePrice,
                 tiers: Array.isArray(item.tiers) ? item.tiers : [],
+                // 时段定价必须原样保留，否则后台保存会把高峰/空闲价清空。
+                timePricing: item.timePricing,
                 vendor: item.vendor || "",
                 tags: Array.isArray(item.tags) ? item.tags : [],
                 desc: item.desc || "",

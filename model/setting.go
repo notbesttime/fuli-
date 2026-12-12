@@ -112,6 +112,35 @@ type ModelPriceTier struct {
 	CacheWritePrice float64 `json:"cacheWritePrice,omitempty"`
 }
 
+// ModelPriceSet 一组 token 单价，单位「元 / 百万 tokens」。字段为 0 表示不覆盖、沿用基础价。
+type ModelPriceSet struct {
+	Input      float64 `json:"input,omitempty"`
+	Output     float64 `json:"output,omitempty"`
+	Cache      float64 `json:"cache,omitempty"`
+	CacheWrite float64 `json:"cacheWrite,omitempty"`
+}
+
+// ModelPriceWindow 时段窗口，Start / End 为 "HH:MM"，左闭右开。
+type ModelPriceWindow struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+}
+
+// ModelTimePricing 时段定价（例如 DeepSeek 的高峰 / 空闲价）。
+// 命中 PeakWindows 且星期匹配时按 Peak 计费，其余时间按 OffPeak 计费；
+// 某一字段为 0 时沿用基础价（或动态档位价），便于只覆盖需要变化的部分。
+type ModelTimePricing struct {
+	Enabled bool `json:"enabled"`
+	// Timezone IANA 时区名，留空默认 Asia/Shanghai。
+	Timezone string `json:"timezone,omitempty"`
+	// Weekdays 高峰价生效的星期，1=周一 … 7=周日；留空表示每天都生效。
+	Weekdays []int `json:"weekdays,omitempty"`
+	// PeakWindows 高峰时段窗口；留空表示没有高峰时段（全天按空闲价）。
+	PeakWindows []ModelPriceWindow `json:"peakWindows,omitempty"`
+	Peak        ModelPriceSet      `json:"peak"`
+	OffPeak     ModelPriceSet      `json:"offPeak"`
+}
+
 // ModelCost 模型计费配置。Price 的单位由 BillingMode 决定，均为人民币参考价。
 type ModelCost struct {
 	Model       string  `json:"model"`
@@ -131,8 +160,10 @@ type ModelCost struct {
 	OfficialCachePrice      float64 `json:"officialCachePrice,omitempty"`
 	OfficialCacheWritePrice float64 `json:"officialCacheWritePrice,omitempty"`
 	// Tiers 动态分档定价；为空时按上面的基础价计费。
-	Tiers  []ModelPriceTier `json:"tiers,omitempty"`
-	Vendor string           `json:"vendor,omitempty"`
+	Tiers []ModelPriceTier `json:"tiers,omitempty"`
+	// TimePricing 时段定价；为 nil 或未启用时按基础价 / 档位价计费。时段价优先于档位价。
+	TimePricing *ModelTimePricing `json:"timePricing,omitempty"`
+	Vendor      string            `json:"vendor,omitempty"`
 	Tags   []string         `json:"tags,omitempty"`
 	// Desc 模型简介，用于模型广场卡片预览与详情弹窗。
 	Desc string `json:"desc,omitempty"`
