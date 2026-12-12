@@ -28,6 +28,17 @@ export type MarketGroupPrice = {
     resolutions: MarketResolutionPrice[];
 };
 
+export type MarketPriceSet = { input: number; output: number; cache: number; cacheWrite: number };
+export type MarketPriceWindow = { start: string; end: string };
+export type MarketTimePricing = {
+    enabled: boolean;
+    timezone?: string;
+    weekdays?: number[];
+    peakWindows?: MarketPriceWindow[];
+    peak?: Partial<MarketPriceSet>;
+    offPeak?: Partial<MarketPriceSet>;
+};
+
 export type MarketModel = {
     model: string;
     vendor: string;
@@ -48,6 +59,8 @@ export type MarketModel = {
     officialCachePrice?: number;
     officialCacheWritePrice?: number;
     tiers?: MarketPriceTier[];
+    // 峰谷定价（只展示，实际计费由后端按当前时段取价后再乘分组倍率）。
+    timePricing?: MarketTimePricing;
     releaseDate?: string;
     order?: number;
 };
@@ -164,6 +177,16 @@ export function buildMarketModels(costs: AdminModelCost[] | undefined, pricing: 
                     cachePrice: Number(tier.cachePrice) || 0,
                     cacheWritePrice: Number(tier.cacheWritePrice) || 0,
                 })),
+                timePricing: base?.timePricing?.enabled
+                    ? {
+                          enabled: true,
+                          timezone: base.timePricing.timezone || "",
+                          weekdays: base.timePricing.weekdays || [],
+                          peakWindows: (base.timePricing.peakWindows || []).map((window) => ({ start: window.start, end: window.end })),
+                          peak: { ...(base.timePricing.peak || {}) },
+                          offPeak: { ...(base.timePricing.offPeak || {}) },
+                      }
+                    : undefined,
                 releaseDate: base?.releaseDate || "",
                 order: Number(base?.order) || 0,
                 resolutions,

@@ -278,6 +278,7 @@ export default function MarketPage() {
                 <SmallTag><VendorIcon vendor={modelBrand(entry)} />{modelBrand(entry)}</SmallTag>
                 <SmallTag>{marketEndpointLabels[entry.model.kind]}</SmallTag>
                 {(entry.model.tiers?.length || 0) > 0 ? <SmallTag className="!text-amber-600 dark:!text-amber-400">动态计费 · {entry.model.tiers!.length}档</SmallTag> : null}
+                {entry.model.timePricing?.enabled ? <SmallTag className="!text-rose-600 dark:!text-rose-400">峰谷定价</SmallTag> : null}
                 {marketConstraintTags(entry.model).map((tag) => (
                     <SmallTag key={tag} className="!text-amber-600 dark:!text-amber-400">{tag}</SmallTag>
                 ))}
@@ -517,12 +518,57 @@ export default function MarketPage() {
                                 <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">档位价格为官网基准价；实际扣费 = 命中档位价 × 所选调用分组倍率。</div>
                             </div>
                         ) : null}
+                        {detail.model.billingMode === "token" && detail.model.timePricing?.enabled ? (
+                            <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                                    <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400">峰谷定价</span>
+                                    <span className="text-xs font-normal text-[var(--ant-color-text-tertiary)]">{timePricingWindowLabel(detail.model.timePricing)}</span>
+                                </div>
+                                <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--ant-color-border)" }}>
+                                    <table className="w-full min-w-[520px] border-collapse text-xs">
+                                        <thead>
+                                            <tr className="text-left text-[var(--ant-color-text-tertiary)]">
+                                                <th className="px-3 py-2 font-medium">时段</th>
+                                                <th className="px-3 py-2 font-medium">输入</th>
+                                                <th className="px-3 py-2 font-medium">输出</th>
+                                                <th className="px-3 py-2 font-medium">缓存读取</th>
+                                                <th className="px-3 py-2 font-medium">缓存写入</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {(["peak", "offPeak"] as const).map((key) => {
+                                                const set = detail.model.timePricing?.[key] || {};
+                                                const label = key === "peak" ? "高峰" : "空闲";
+                                                return (
+                                                    <tr key={key} className="border-t" style={{ borderColor: "var(--ant-color-border)" }}>
+                                                        <td className="px-3 py-2"><span className={`rounded px-2 py-0.5 text-[11px] ${key === "peak" ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-[var(--ant-color-primary-bg)] text-[var(--ant-color-primary)]"}`}>{label}</span></td>
+                                                        <td className="px-3 py-2">¥{formatMarketPrice((set.input || detail.model.inputPrice || 0) * detail.group.ratio)}</td>
+                                                        <td className="px-3 py-2">¥{formatMarketPrice((set.output || detail.model.outputPrice || 0) * detail.group.ratio)}</td>
+                                                        <td className="px-3 py-2">¥{formatMarketPrice((set.cache || detail.model.cachePrice || 0) * detail.group.ratio)}</td>
+                                                        <td className="px-3 py-2">¥{formatMarketPrice((set.cacheWrite || detail.model.cacheWritePrice || 0) * detail.group.ratio)}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div className="text-[11px] leading-4 text-[var(--ant-color-text-tertiary)]">高峰价 / 空闲价为官网基准价；实际扣费 = 当前时段价格 × 所选调用分组倍率。</div>
+                            </div>
+                        ) : null}
 
                     </div>
                 ) : null}
             </Modal>
         </main>
     );
+}
+
+function timePricingWindowLabel(timePricing: MarketModel["timePricing"]) {
+    if (!timePricing?.enabled) return "";
+    const weekdayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const days = (timePricing.weekdays?.length || 0) === 0 ? "每天" : timePricing.weekdays!.map((day) => weekdayNames[day - 1] || "").filter(Boolean).join("、");
+    const windows = (timePricing.peakWindows?.length || 0) === 0 ? "无高峰时段" : timePricing.peakWindows!.map((window) => `${window.start}–${window.end}`).join("、");
+    return `${days} ${windows} 为高峰，其余时间为空闲`;
 }
 
 function statusClass(rate?: number) {
